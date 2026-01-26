@@ -96,37 +96,42 @@ export async function waitForFileReady(
   const requiredStableChecks = 2; // File size must be stable for 2 checks
 
   while (Date.now() - startTime < maxWaitTime) {
+    let handle: fs.FileHandle | null = null;
     try {
-      const stats = await fs.stat(filePath);
+      // Open file atomically to avoid race condition between stat and open
+      handle = await fs.open(filePath, 'r');
+      
+      // Get file stats from the opened handle (atomic operation)
+      const stats = await handle.stat();
       const currentSize = stats.size;
 
       if (currentSize === lastSize) {
         stableCount++;
         if (stableCount >= requiredStableChecks) {
-          // File size is stable, try to open it
-          let handle: fs.FileHandle | null = null;
-          try {
-            handle = await fs.open(filePath, 'r');
-            return true;
-          } catch {
-            // File might still be locked, continue waiting
-          } finally {
-            // Ensure file handle is always closed to prevent race conditions
-            if (handle !== null) {
-              try {
-                await handle.close();
-              } catch {
-                // Ignore errors when closing handle
-              }
-            }
-          }
+          // File size is stable and file is accessible
+          // Keep handle open to verify file is readable
+          await handle.close();
+          return true;
         }
       } else {
         stableCount = 0;
         lastSize = currentSize;
       }
+      
+      // Close handle before next iteration
+      await handle.close();
+      handle = null;
     } catch (error) {
-      // File might not exist yet or is locked
+      // File might not exist yet, is locked, or access was denied
+      // Ensure handle is closed if it was opened
+      if (handle !== null) {
+        try {
+          await handle.close();
+        } catch {
+          // Ignore errors when closing handle
+        }
+        handle = null;
+      }
     }
 
     await new Promise((resolve) => setTimeout(resolve, checkInterval));
