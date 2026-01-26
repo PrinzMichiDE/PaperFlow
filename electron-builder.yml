@@ -44,6 +44,9 @@ win:
     - target: nsis
       arch:
         - x64
+    - target: msi
+      arch:
+        - x64
   artifactName: ${productName}-${version}-Setup-${arch}.${ext}
   publisherName: PaperFlow
   requestedExecutionLevel: asInvoker

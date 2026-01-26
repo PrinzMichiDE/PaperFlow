@@ -79,6 +79,7 @@ jobs:
           name: windows-build
           path: |
             release/*.exe
+            release/*.msi
             release/*.yml
           retention-days: 30
           if-no-files-found: warn
@@ -101,7 +102,7 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -139,11 +140,13 @@ jobs:
             See [CHANGELOG.md](../../CHANGELOG.md) for details.
             
             ### Downloads
-            - **Windows**: `PaperFlow-${{ steps.version.outputs.version }}-Setup-x64.exe`
+            - **Windows**: `PaperFlow-${{ steps.version.outputs.version }}-Setup-x64.exe` (NSIS Installer)
+            - **Windows**: `PaperFlow-${{ steps.version.outputs.version }}-x64.msi` (MSI Installer)
             - **macOS**: `PaperFlow-${{ steps.version.outputs.version }}-x64.dmg` (Intel)
             - **macOS**: `PaperFlow-${{ steps.version.outputs.version }}-arm64.dmg` (Apple Silicon)
           files: |
             artifacts/windows/PaperFlow-${{ steps.version.outputs.version }}-Setup-x64.exe
+            artifacts/windows/PaperFlow-${{ steps.version.outputs.version }}-x64.msi
             artifacts/windows/latest.yml
             artifacts/macos/PaperFlow-${{ steps.version.outputs.version }}-x64.dmg
             artifacts/macos/PaperFlow-${{ steps.version.outputs.version }}-arm64.dmg
