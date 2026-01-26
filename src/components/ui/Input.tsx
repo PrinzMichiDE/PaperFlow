@@ -1,4 +1,4 @@
-import { InputHTMLAttributes, ReactNode } from 'react';
+import { InputHTMLAttributes } from 'react';
 import { LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import Icon from './Icon';

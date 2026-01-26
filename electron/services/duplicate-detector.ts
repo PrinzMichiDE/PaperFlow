@@ -104,12 +104,21 @@ export async function waitForFileReady(
         stableCount++;
         if (stableCount >= requiredStableChecks) {
           // File size is stable, try to open it
+          let handle: fs.FileHandle | null = null;
           try {
-            const handle = await fs.open(filePath, 'r');
-            await handle.close();
+            handle = await fs.open(filePath, 'r');
             return true;
           } catch {
             // File might still be locked, continue waiting
+          } finally {
+            // Ensure file handle is always closed to prevent race conditions
+            if (handle !== null) {
+              try {
+                await handle.close();
+              } catch {
+                // Ignore errors when closing handle
+              }
+            }
           }
         }
       } else {
