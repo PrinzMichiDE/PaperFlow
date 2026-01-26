@@ -48,7 +48,6 @@ win:
       arch:
         - x64
   artifactName: ${productName}-${version}-Setup-${arch}.${ext}
-  publisherName: PaperFlow
   requestedExecutionLevel: asInvoker
   signAndEditExecutable: false
   icon: build/icon.ico
