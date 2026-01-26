@@ -1,6 +1,12 @@
 import { useState, useEffect } from 'react';
+import { Filter, Download, RefreshCw, FileText, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 import { ipc } from '../lib/ipc';
 import type { LogEntry } from '../types';
+import Card from './ui/Card';
+import Button from './ui/Button';
+import Badge from './ui/Badge';
+import Spinner from './ui/Spinner';
+import EmptyState from './ui/EmptyState';
 
 export default function LogViewer() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -54,102 +60,149 @@ export default function LogViewer() {
     ? logs 
     : logs.filter(log => log.level === filter);
 
-  const getLevelColor = (level: string) => {
+  const getLevelBadgeVariant = (level: string): 'error' | 'warning' | 'info' | 'default' => {
     switch (level) {
       case 'error':
-        return 'text-red-400';
+        return 'error';
       case 'warn':
-        return 'text-yellow-400';
+        return 'warning';
       case 'info':
-        return 'text-blue-400';
+        return 'info';
       default:
-        return 'text-dark-textMuted';
+        return 'default';
     }
   };
 
-  const getLevelBgColor = (level: string) => {
+  const getLevelIcon = (level: string) => {
     switch (level) {
       case 'error':
-        return 'bg-red-900/20 border-red-500/50';
+        return AlertCircle;
       case 'warn':
-        return 'bg-yellow-900/20 border-yellow-500/50';
+        return AlertTriangle;
       case 'info':
-        return 'bg-blue-900/20 border-blue-500/50';
+        return Info;
       default:
-        return 'bg-dark-surface border-dark-border';
+        return FileText;
     }
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h2 className="text-2xl font-bold text-dark-text">Logs</h2>
-        <div className="flex gap-2">
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as typeof filter)}
-            className="px-3 py-2 bg-dark-surface border border-dark-border rounded text-dark-text"
-          >
-            <option value="all">Alle</option>
-            <option value="info">Info</option>
-            <option value="warn">Warnung</option>
-            <option value="error">Fehler</option>
-          </select>
-          <button
+        <div className="flex flex-wrap gap-2">
+          <div className="relative">
+            <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-dark-textMuted pointer-events-none" />
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as typeof filter)}
+              className="pl-9 pr-3 py-2 bg-dark-surface border border-dark-border rounded-md text-dark-text focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 focus:ring-offset-dark-bg transition-all"
+              aria-label="Log-Level filtern"
+            >
+              <option value="all">Alle</option>
+              <option value="info">Info</option>
+              <option value="warn">Warnung</option>
+              <option value="error">Fehler</option>
+            </select>
+          </div>
+          <Button
+            variant="primary"
+            icon={Download}
             onClick={handleExport}
-            className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+            aria-label="Logs exportieren"
           >
             Exportieren
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            icon={RefreshCw}
             onClick={loadLogs}
-            className="px-4 py-2 bg-dark-border text-dark-text rounded hover:bg-dark-textMuted"
+            aria-label="Logs aktualisieren"
           >
             Aktualisieren
-          </button>
+          </Button>
         </div>
       </div>
 
       {isLoading ? (
-        <div className="p-8 bg-dark-surface rounded-lg text-center">
-          <p className="text-dark-textMuted">Lade Logs...</p>
-        </div>
+        <Card variant="outlined" padding="lg" className="flex items-center justify-center py-12">
+          <div className="flex flex-col items-center gap-4">
+            <Spinner size="lg" />
+            <p className="text-dark-textMuted">Lade Logs...</p>
+          </div>
+        </Card>
       ) : filteredLogs.length === 0 ? (
-        <div className="p-8 bg-dark-surface rounded-lg text-center">
-          <p className="text-dark-textMuted">Keine Logs vorhanden</p>
-        </div>
+        <Card variant="outlined" padding="lg">
+          <EmptyState
+            icon={FileText}
+            title="Keine Logs vorhanden"
+            description={
+              filter === 'all'
+                ? 'Es wurden noch keine Log-Einträge erstellt.'
+                : `Keine ${filter === 'info' ? 'Info' : filter === 'warn' ? 'Warnung' : 'Fehler'}-Logs vorhanden.`
+            }
+          />
+        </Card>
       ) : (
-        <div className="space-y-2 max-h-96 overflow-y-auto">
-          {filteredLogs.map((log) => (
-            <div
-              key={log.id}
-              className={`p-3 rounded border ${getLevelBgColor(log.level)}`}
-            >
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className={`font-semibold ${getLevelColor(log.level)}`}>
-                      {log.level.toUpperCase()}
-                    </span>
-                    <span className="text-xs text-dark-textMuted">
-                      {new Date(log.timestamp).toLocaleString('de-DE')}
-                    </span>
+        <div className="space-y-2 max-h-[600px] overflow-y-auto smooth-scroll">
+          {filteredLogs.map((log) => {
+            const LevelIcon = getLevelIcon(log.level);
+            return (
+              <Card
+                key={log.id}
+                variant="outlined"
+                padding="md"
+                className={`border-l-4 ${
+                  log.level === 'error'
+                    ? 'border-l-error-500 bg-error-900/10'
+                    : log.level === 'warn'
+                    ? 'border-l-warning-500 bg-warning-900/10'
+                    : 'border-l-primary-500 bg-primary-900/10'
+                }`}
+              >
+                <div className="flex gap-3">
+                  <div className="flex-shrink-0 mt-0.5">
+                    <LevelIcon
+                      className={`w-5 h-5 ${
+                        log.level === 'error'
+                          ? 'text-error-400'
+                          : log.level === 'warn'
+                          ? 'text-warning-400'
+                          : 'text-primary-400'
+                      }`}
+                    />
                   </div>
-                  <p className="text-dark-text">{log.message}</p>
-                  {log.metadata && (
-                    <details className="mt-2">
-                      <summary className="text-xs text-dark-textMuted cursor-pointer">
-                        Details anzeigen
-                      </summary>
-                      <pre className="mt-2 text-xs bg-dark-bg p-2 rounded overflow-x-auto">
-                        {JSON.stringify(log.metadata, null, 2)}
-                      </pre>
-                    </details>
-                  )}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <Badge variant={getLevelBadgeVariant(log.level)} size="sm">
+                        {log.level.toUpperCase()}
+                      </Badge>
+                      <span className="text-xs text-dark-textMuted">
+                        {new Date(log.timestamp).toLocaleString('de-DE', {
+                          year: 'numeric',
+                          month: '2-digit',
+                          day: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    </div>
+                    <p className="text-dark-text mb-2">{log.message}</p>
+                    {log.metadata && (
+                      <details className="mt-2">
+                        <summary className="text-xs text-dark-textMuted cursor-pointer hover:text-dark-text transition-colors">
+                          Details anzeigen
+                        </summary>
+                        <pre className="mt-2 text-xs bg-dark-bg p-3 rounded-md overflow-x-auto border border-dark-border">
+                          {JSON.stringify(log.metadata, null, 2)}
+                        </pre>
+                      </details>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>

@@ -12,15 +12,18 @@ export interface ProfileConfig {
   inputFolder: string;
   outputFolder: string;
   namingPattern: string;
-  aiProvider: 'openai' | 'ollama';
+  aiProvider: 'openai' | 'ollama' | 'none';
   aiApiKey?: string;
   aiModel?: string;
+  openaiUrl?: string;
   ollamaUrl?: string;
   emailEnabled: boolean;
   emailConfig?: EmailConfig;
   ocrEnabled: boolean;
   ocrPages?: number;
+  ocrLanguages?: string[];
   zugferdEnabled: boolean;
+  xrechnungEnabled?: boolean;
 }
 
 export interface EmailConfig {

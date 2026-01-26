@@ -3,22 +3,66 @@ import { addLogEntry } from './ipc-handlers';
 import type { BrowserWindow } from 'electron';
 
 let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
+let currentLanguages: string = '';
 
 /**
- * Initialize OCR worker
+ * Supported OCR languages
  */
-export async function initializeOCR(): Promise<void> {
-  if (worker) {
+export const OCR_LANGUAGES = {
+  'deu': 'Deutsch',
+  'eng': 'English',
+  'fra': 'Français',
+  'spa': 'Español',
+  'ita': 'Italiano',
+  'nld': 'Nederlands',
+  'pol': 'Polski',
+  'por': 'Português',
+  'rus': 'Русский',
+  'chi_sim': '中文 (简体)',
+  'chi_tra': '中文 (繁體)',
+  'jpn': '日本語',
+  'kor': '한국어',
+  'auto': 'Automatisch erkennen',
+} as const;
+
+/**
+ * Get language code for Tesseract
+ */
+function getLanguageCode(languages: string[]): string {
+  if (languages.length === 0) {
+    return 'deu+eng'; // Default
+  }
+  if (languages.includes('auto')) {
+    return 'deu+eng+fra+spa+ita+nld+pol+por+rus+chi_sim+chi_tra+jpn+kor'; // All languages for auto-detection
+  }
+  return languages.join('+');
+}
+
+/**
+ * Initialize OCR worker with specified languages
+ */
+export async function initializeOCR(languages: string[] = ['deu', 'eng']): Promise<void> {
+  const langCode = getLanguageCode(languages);
+  
+  // Only reinitialize if languages changed
+  if (worker && currentLanguages === langCode) {
     return;
   }
 
+  // Terminate existing worker if languages changed
+  if (worker) {
+    await worker.terminate();
+    worker = null;
+  }
+
   try {
-    const createdWorker = await createWorker('deu+eng'); // German + English
+    const createdWorker = await createWorker(langCode);
     worker = createdWorker;
-    await addLogEntry('info', 'OCR worker initialized');
+    currentLanguages = langCode;
+    await addLogEntry('info', 'OCR worker initialized', { languages: langCode });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    await addLogEntry('error', 'Failed to initialize OCR worker', { error: errorMessage });
+    await addLogEntry('error', 'Failed to initialize OCR worker', { error: errorMessage, languages: langCode });
     throw error;
   }
 }
@@ -30,8 +74,40 @@ export async function terminateOCR(): Promise<void> {
   if (worker) {
     await worker.terminate();
     worker = null;
+    currentLanguages = '';
     await addLogEntry('info', 'OCR worker terminated');
   }
+}
+
+/**
+ * Detect language from text (simple heuristic)
+ */
+export function detectLanguage(text: string): string {
+  // Simple language detection based on common words
+  const patterns = {
+    'deu': /\b(der|die|das|und|ist|für|mit|auf|ein|eine|Rechnung|Datum|Betrag)\b/gi,
+    'eng': /\b(the|and|is|for|with|on|a|an|invoice|date|amount)\b/gi,
+    'fra': /\b(le|la|les|et|est|pour|avec|sur|un|une|facture|date|montant)\b/gi,
+    'spa': /\b(el|la|los|y|es|para|con|sobre|un|una|factura|fecha|importe)\b/gi,
+    'ita': /\b(il|la|gli|e|è|per|con|su|un|una|fattura|data|importo)\b/gi,
+    'nld': /\b(de|het|en|is|voor|met|op|een|factuur|datum|bedrag)\b/gi,
+    'pol': /\b(i|w|na|z|do|faktura|data|kwota)\b/gi,
+    'por': /\b(o|a|os|as|e|é|para|com|sobre|um|uma|fatura|data|valor)\b/gi,
+    'rus': /\b(и|в|на|с|для|счет|дата|сумма)\b/gi,
+  };
+
+  let maxMatches = 0;
+  let detectedLang = 'deu'; // Default
+
+  for (const [lang, pattern] of Object.entries(patterns)) {
+    const matches = (text.match(pattern) || []).length;
+    if (matches > maxMatches) {
+      maxMatches = matches;
+      detectedLang = lang;
+    }
+  }
+
+  return detectedLang;
 }
 
 /**
@@ -104,11 +180,11 @@ export async function extractTextFromPDFPage(
  */
 export async function extractTextFromImage(
   imagePath: string,
+  languages: string[] = ['deu', 'eng'],
   mainWindow?: BrowserWindow | null
 ): Promise<string> {
-  if (!worker) {
-    await initializeOCR();
-  }
+  // Initialize with specified languages
+  await initializeOCR(languages);
 
   if (!worker) {
     throw new Error('OCR worker not initialized');
@@ -121,11 +197,18 @@ export async function extractTextFromImage(
         filePath: imagePath,
         stage: 'ocr',
         progress: 0,
-        message: 'Starting OCR',
+        message: `Starting OCR (${languages.join(', ')})`,
       });
     }
 
     const { data } = await worker.recognize(imagePath);
+
+    // If auto-detection is enabled, try to detect language from result
+    let detectedLang = '';
+    if (languages.includes('auto') && data.text.length > 50) {
+      detectedLang = detectLanguage(data.text);
+      await addLogEntry('info', 'Language detected', { language: detectedLang });
+    }
 
     // Send progress update
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -133,13 +216,15 @@ export async function extractTextFromImage(
         filePath: imagePath,
         stage: 'ocr',
         progress: 100,
-        message: 'OCR completed',
+        message: detectedLang ? `OCR completed (detected: ${detectedLang})` : 'OCR completed',
       });
     }
 
     await addLogEntry('info', 'OCR extraction completed', {
       imagePath,
       textLength: data.text.length,
+      languages: languages.join(','),
+      detectedLanguage: detectedLang || undefined,
     });
 
     return data.text;
@@ -148,6 +233,7 @@ export async function extractTextFromImage(
     await addLogEntry('error', 'OCR extraction failed', {
       imagePath,
       error: errorMessage,
+      languages: languages.join(','),
     });
     throw error;
   }

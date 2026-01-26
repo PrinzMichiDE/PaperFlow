@@ -3,6 +3,7 @@ import { prisma } from './database';
 import type { Profile, ProfileConfig, EmailConfig, ProcessResult, LogEntry } from './types';
 import { ProfileSchema, EmailConfigSchema, validateFilePath, validateProfileId, sanitizeString } from './validation';
 import { checkRateLimit } from './rate-limiter';
+import { getOpenAIModels } from './ai-service';
 
 // Profile IPC Handlers
 export function setupProfileHandlers(): void {
@@ -12,7 +13,7 @@ export function setupProfileHandlers(): void {
         orderBy: { createdAt: 'asc' },
       });
       
-      return profiles.map(profile => ({
+      return profiles.map((profile: { id: string; name: string; config: string; createdAt: Date; updatedAt: Date }) => ({
         ...profile,
         config: JSON.parse(profile.config) as ProfileConfig,
         createdAt: profile.createdAt,
@@ -53,7 +54,7 @@ export function setupProfileHandlers(): void {
         const updated = await prisma.profile.update({
           where: { id: existing.id },
           data: {
-            config: JSON.stringify(profile.config),
+            config: JSON.stringify(validated.config),
             updatedAt: new Date(),
           },
         });
@@ -123,7 +124,7 @@ export function setupLogHandlers(mainWindow: BrowserWindow | null): void {
         orderBy: { timestamp: 'desc' },
       });
 
-      return logs.map(log => ({
+      return logs.map((log: { id: string; level: string; message: string; metadata: string | null; timestamp: Date }) => ({
         ...log,
         level: log.level as 'info' | 'warn' | 'error',
         metadata: log.metadata ? JSON.parse(log.metadata) : undefined,
@@ -142,7 +143,7 @@ export function setupLogHandlers(mainWindow: BrowserWindow | null): void {
       });
 
       const fs = await import('fs/promises');
-      const content = logs.map(log => 
+      const content = logs.map((log: { id: string; level: string; message: string; metadata: string | null; timestamp: Date }) => 
         JSON.stringify({
           ...log,
           metadata: log.metadata ? JSON.parse(log.metadata) : undefined,
@@ -297,20 +298,41 @@ export function setupFileHandlers(mainWindow: BrowserWindow | null): void {
       // Extract PDF data
       const pdfData = await extractPDFData(filePath);
 
-      // Generate filename
-      let newFilename: string;
-      if (config.aiProvider && config.aiApiKey) {
-        newFilename = await generateFilename(pdfData.text, config, mainWindow);
-      } else {
-        const date = pdfData.date || new Date().toISOString().split('T')[0];
-        const invoiceNumber = pdfData.invoiceNumber || 'document';
-        newFilename = `${date}_${invoiceNumber}.pdf`;
+      // Check for ZUGFeRD/XRechnung data
+      let hasStructuredData = false;
+      if (config.zugferdEnabled || config.xrechnungEnabled) {
+        const { hasZUGFeRD, hasXRechnung } = await import('./zugferd-parser').then(m => m.hasZUGFeRDData(filePath));
+        if ((config.zugferdEnabled && hasZUGFeRD) || (config.xrechnungEnabled && hasXRechnung)) {
+          hasStructuredData = true;
+        }
       }
 
-      // Move file
+      // Generate filename (AI service handles fallback automatically)
+      // Pass extracted data for better rule-based naming
+      const extractedData = {
+        text: pdfData.text,
+        invoiceNumber: pdfData.invoiceNumber,
+        date: pdfData.date,
+        amount: pdfData.amount,
+      };
+      let newFilename = await generateFilename(pdfData.text, config, mainWindow, extractedData);
+      
+      // Preserve original file extension
+      const originalExt = path.extname(filePath);
+      if (!newFilename.endsWith(originalExt)) {
+        newFilename = newFilename + originalExt;
+      }
+
+      // Copy or move file
       const outputPath = path.join(config.outputFolder, newFilename);
       await fs.mkdir(config.outputFolder, { recursive: true });
-      await fs.rename(filePath, outputPath);
+      
+      // If file contains ZUGFeRD/XRechnung data, copy instead of move to preserve original
+      if (hasStructuredData) {
+        await fs.copyFile(filePath, outputPath);
+      } else {
+        await fs.rename(filePath, outputPath);
+      }
 
       // Mark as processed
       await markAsProcessed(fileHash, filePath, outputPath, profileId);
@@ -361,7 +383,7 @@ export function setupEmailHandlers(): void {
 
 // AI Test Handler
 export function setupAIHandlers(): void {
-  ipcMain.handle('ai:test-connection', async (_, apiKey: string, provider: 'openai' | 'ollama' = 'openai'): Promise<boolean> => {
+  ipcMain.handle('ai:test-connection', async (_, apiKey: string, provider: 'openai' | 'ollama' = 'openai', customUrl?: string): Promise<boolean> => {
     try {
       // Rate limiting
       const rateLimit = checkRateLimit('ai:test-connection');
@@ -374,15 +396,41 @@ export function setupAIHandlers(): void {
         return false;
       }
 
-      // Sanitize API key
+      // Sanitize API key and URL
       const sanitizedKey = sanitizeString(apiKey, 200);
+      const sanitizedUrl = customUrl ? sanitizeString(customUrl, 500) : undefined;
 
       // Import AI service dynamically
       const { testAIConnection } = await import('./ai-service');
-      return await testAIConnection(sanitizedKey, provider);
+      return await testAIConnection(sanitizedKey, provider, sanitizedUrl);
     } catch (error) {
       console.error('Error testing AI connection:', error);
       return false;
+    }
+  });
+
+  ipcMain.handle('ai:get-openai-models', async (_, apiKey: string, baseUrl?: string): Promise<string[]> => {
+    try {
+      // Rate limiting
+      const rateLimit = checkRateLimit('ai:get-openai-models');
+      if (!rateLimit.allowed) {
+        return [];
+      }
+
+      // Validate API key format
+      if (apiKey && !apiKey.startsWith('sk-')) {
+        return [];
+      }
+
+      // Sanitize API key and URL
+      const sanitizedKey = sanitizeString(apiKey, 200);
+      const sanitizedUrl = baseUrl ? sanitizeString(baseUrl, 500) : undefined;
+
+      // Get models from AI service
+      return await getOpenAIModels(sanitizedKey, sanitizedUrl);
+    } catch (error) {
+      console.error('Error fetching OpenAI models:', error);
+      return [];
     }
   });
 }

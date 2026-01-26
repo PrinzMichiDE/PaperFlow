@@ -48,6 +48,7 @@ win:
   publisherName: PaperFlow
   requestedExecutionLevel: asInvoker
   signAndEditExecutable: false
+  icon: build/icon.ico
 
 mac:
   target:

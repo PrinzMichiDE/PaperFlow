@@ -1,4 +1,4 @@
-import chokidar from 'chokidar';
+import chokidar, { FSWatcher } from 'chokidar';
 import path from 'path';
 import { BrowserWindow } from 'electron';
 import { addLogEntry } from './ipc-handlers';
@@ -10,7 +10,7 @@ import { parseZUGFeRD, hasZUGFeRDData, generateFilenameFromZUGFeRD } from './zug
 import { promises as fs } from 'fs';
 import type { ProfileConfig } from './types';
 
-let watcher: chokidar.FSWatcher | null = null;
+let watcher: FSWatcher | null = null;
 let currentProfileId: string | null = null;
 let currentProfile: ProfileConfig | null = null;
 let mainWindowRef: BrowserWindow | null = null;
@@ -54,15 +54,16 @@ export async function startFileWatching(
     },
   });
 
-  watcher.on('add', async (filePath) => {
+  watcher.on('add', async (filePath: string) => {
     if (path.extname(filePath).toLowerCase() === '.pdf') {
       await processNewFile(filePath);
     }
   });
 
-  watcher.on('error', (error) => {
+  watcher.on('error', (error: unknown) => {
+    const errorMessage = error instanceof Error ? error.message : String(error);
     addLogEntry('error', 'File watcher error', {
-      error: error.message,
+      error: errorMessage,
     });
   });
 
@@ -156,24 +157,38 @@ async function processNewFile(filePath: string): Promise<void> {
       }
 
       // Extract text using OCR (first page only for now)
+      // Note: extractTextFromPDFPage would need to be updated to support languages
+      // For now, we'll use extractTextFromImage if we convert PDF to image
+      // OCR languages are configured in the profile and will be used when PDF-to-image conversion is implemented
       const ocrText = await extractTextFromPDFPage(filePath, 1, mainWindowRef);
       if (ocrText) {
         extractedText = ocrText;
       }
     }
 
-    // Check for ZUGFeRD data
+    // Check for ZUGFeRD/XRechnung data
     let zugferdData = null;
-    if (currentProfile.zugferdEnabled && await hasZUGFeRDData(filePath)) {
-      zugferdData = await parseZUGFeRD(filePath);
+    let hasStructuredData = false;
+    if (currentProfile.zugferdEnabled || currentProfile.xrechnungEnabled) {
+      const { hasZUGFeRD, hasXRechnung } = await hasZUGFeRDData(filePath);
+      if ((currentProfile.zugferdEnabled && hasZUGFeRD) || (currentProfile.xrechnungEnabled && hasXRechnung)) {
+        zugferdData = await parseZUGFeRD(filePath);
+        if (zugferdData) {
+          hasStructuredData = true;
+          await addLogEntry('info', 'Structured invoice data found', {
+            filePath,
+            type: zugferdData.type || 'ZUGFeRD',
+          });
+        }
+      }
     }
 
     // Generate filename
     let newFilename: string;
 
     if (zugferdData) {
-      // Use ZUGFeRD data for filename
-      newFilename = generateFilenameFromZUGFeRD(zugferdData);
+      // Use ZUGFeRD/XRechnung data for filename with naming pattern
+      newFilename = generateFilenameFromZUGFeRD(zugferdData, currentProfile.namingPattern);
     } else if (currentProfile.aiProvider && currentProfile.aiApiKey) {
       // Use AI to generate filename
       if (mainWindowRef && !mainWindowRef.isDestroyed()) {
@@ -198,7 +213,7 @@ async function processNewFile(filePath: string): Promise<void> {
       newFilename += '.pdf';
     }
 
-    // Move file to output folder
+    // Copy or move file to output folder
     const outputPath = path.join(currentProfile.outputFolder, newFilename);
     
     // Ensure output folder exists
@@ -223,12 +238,21 @@ async function processNewFile(filePath: string): Promise<void> {
         filePath,
         stage: 'renaming',
         progress: 90,
-        message: 'Moving file...',
+        message: hasStructuredData ? 'Copying file (ZUGFeRD/XRechnung preserved)...' : 'Moving file...',
       });
     }
 
-    // Move file
-    await fs.rename(filePath, finalOutputPath);
+    // If file contains ZUGFeRD/XRechnung data, copy instead of move to preserve original
+    if (hasStructuredData) {
+      await fs.copyFile(filePath, finalOutputPath);
+      await addLogEntry('info', 'File copied (ZUGFeRD/XRechnung preserved)', {
+        originalPath: filePath,
+        copiedPath: finalOutputPath,
+      });
+    } else {
+      // Move file (normal processing)
+      await fs.rename(filePath, finalOutputPath);
+    }
 
     // Mark as processed
     await markAsProcessed(fileHash, filePath, finalOutputPath, currentProfileId || undefined);

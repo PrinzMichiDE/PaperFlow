@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } from 'electron';
 import path from 'path';
 import { initializeDatabase, closeDatabase } from './services/database';
 import { initializeUpdater, checkForUpdates } from './services/updater';
@@ -21,6 +21,19 @@ let mainWindow: BrowserWindow | null = null;
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
 
 function createWindow(): void {
+  // Get icon path
+  let iconPath: string | undefined;
+  try {
+    const iconFile = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+    iconPath = path.join(getAppPath(), 'build', iconFile);
+    const icon = nativeImage.createFromPath(iconPath);
+    if (icon.isEmpty()) {
+      iconPath = undefined;
+    }
+  } catch {
+    iconPath = undefined;
+  }
+
   // Create the browser window
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -28,6 +41,7 @@ function createWindow(): void {
     minWidth: 800,
     minHeight: 600,
     backgroundColor: '#1a1a1a',
+    icon: iconPath,
     webPreferences: {
       preload: path.join(getAppPath(), 'dist-electron', 'preload.js'),
       nodeIntegration: false, // Security: Disable node integration
@@ -63,8 +77,25 @@ function createWindow(): void {
   });
 }
 
+// Set app icon
+function setAppIcon(): void {
+  try {
+    const iconPath = path.join(getAppPath(), 'build', 'icon.png');
+    const icon = nativeImage.createFromPath(iconPath);
+    if (!icon.isEmpty()) {
+      app.dock?.setIcon(icon); // macOS dock icon
+      // Windows taskbar icon is set via electron-builder
+    }
+  } catch (error) {
+    console.warn('Failed to set app icon:', error);
+  }
+}
+
 // App event handlers
 app.whenReady().then(async () => {
+  // Set app icon
+  setAppIcon();
+  
   // Initialize database
   try {
     await initializeDatabase();
@@ -112,6 +143,16 @@ ipcMain.handle('app:get-version', () => {
 ipcMain.handle('app:check-for-updates', () => {
   checkForUpdates();
   return true;
+});
+
+ipcMain.handle('app:open-external', async (_, url: string) => {
+  try {
+    await shell.openExternal(url);
+    return true;
+  } catch (error) {
+    console.error('Error opening external URL:', error);
+    return false;
+  }
 });
 
 // Setup IPC handlers from services

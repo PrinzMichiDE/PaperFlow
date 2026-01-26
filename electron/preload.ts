@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   app: {
     getVersion: () => ipcRenderer.invoke('app:get-version'),
     checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
+    openExternal: (url: string) => ipcRenderer.invoke('app:open-external', url),
   },
 
   // File dialogs
@@ -81,6 +82,7 @@ export type ElectronAPI = {
   app: {
     getVersion: () => Promise<string>;
     checkForUpdates: () => Promise<boolean>;
+    openExternal: (url: string) => Promise<boolean>;
   };
   dialog: {
     openDirectory: () => Promise<string | null>;
@@ -104,7 +106,8 @@ export type ElectronAPI = {
     testConnection: (config: unknown) => Promise<boolean>;
   };
   ai: {
-    testConnection: (apiKey: string) => Promise<boolean>;
+    testConnection: (apiKey: string, provider?: 'openai' | 'ollama', customUrl?: string) => Promise<boolean>;
+    getOpenAIModels: (apiKey: string, baseUrl?: string) => Promise<string[]>;
   };
   on: (channel: string, callback: (...args: unknown[]) => void) => void;
   off: (channel: string, callback: (...args: unknown[]) => void) => void;

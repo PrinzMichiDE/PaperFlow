@@ -7,9 +7,10 @@ export const ProfileConfigSchema = z.object({
   inputFolder: z.string().min(1, 'Input folder is required'),
   outputFolder: z.string().min(1, 'Output folder is required'),
   namingPattern: z.string().default('{date}_{invoice}'),
-  aiProvider: z.enum(['openai', 'ollama']).default('openai'),
+  aiProvider: z.enum(['openai', 'ollama', 'none']).default('none'),
   aiApiKey: z.string().optional(),
   aiModel: z.string().optional(),
+  openaiUrl: z.string().url().optional().or(z.literal('')),
   ollamaUrl: z.string().url().optional().or(z.literal('')),
   emailEnabled: z.boolean().default(false),
   emailConfig: z.object({
@@ -23,7 +24,9 @@ export const ProfileConfigSchema = z.object({
   }).optional(),
   ocrEnabled: z.boolean().default(false),
   ocrPages: z.number().int().min(1).max(10).optional(),
+  ocrLanguages: z.array(z.string()).optional().default(['deu', 'eng']),
   zugferdEnabled: z.boolean().default(false),
+  xrechnungEnabled: z.boolean().optional().default(false),
 });
 
 export const ProfileSchema = z.object({

@@ -32,6 +32,8 @@ release/
 
 # Prisma
 prisma/migrations/
+prisma/*.db
+prisma/*.db-journal
 
 # Electron
 *.app

@@ -1,6 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { Play, Square, Monitor, FileText } from 'lucide-react';
 import { ipc } from '../lib/ipc';
 import type { Profile } from '../types';
+import Card from './ui/Card';
+import Button from './ui/Button';
+import ProgressBar from './ui/ProgressBar';
+import Badge from './ui/Badge';
 
 interface SettingsPanelProps {
   selectedProfileId: string | null;
@@ -68,13 +73,16 @@ export default function SettingsPanel({ selectedProfileId, onProfileUpdated }: S
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <h2 className="text-2xl font-bold text-dark-text">Einstellungen</h2>
 
-      <div className="p-4 bg-dark-surface rounded-lg">
-        <div className="flex justify-between items-center mb-4">
-          <div>
-            <h3 className="text-lg font-semibold text-dark-text">Datei-Überwachung</h3>
+      <Card variant="outlined" padding="lg">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+          <div className="flex-1">
+            <div className="flex items-center gap-2 mb-2">
+              <Monitor className="w-5 h-5 text-primary-400" />
+              <h3 className="text-lg font-semibold text-dark-text">Datei-Überwachung</h3>
+            </div>
             <p className="text-sm text-dark-textMuted">
               {selectedProfileId
                 ? 'Überwacht den Eingabeordner auf neue PDF-Dateien'
@@ -82,59 +90,66 @@ export default function SettingsPanel({ selectedProfileId, onProfileUpdated }: S
             </p>
           </div>
           {isMonitoring ? (
-            <button
+            <Button
+              variant="danger"
+              icon={Square}
               onClick={handleStopMonitoring}
-              className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
+              aria-label="Überwachung stoppen"
             >
               Stoppen
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
+              variant="success"
+              icon={Play}
               onClick={handleStartMonitoring}
               disabled={!selectedProfileId}
-              className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              aria-label="Überwachung starten"
             >
               Starten
-            </button>
+            </Button>
           )}
         </div>
 
         {isMonitoring && (
-          <div className="mt-4 p-3 bg-green-900/20 border border-green-500/50 rounded">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-              <span className="text-green-400 font-medium">Überwachung aktiv</span>
+          <Card variant="outlined" className="bg-success-900/20 border-success-500/50 mb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-2 h-2 bg-success-500 rounded-full animate-pulse" />
+              <Badge variant="success" size="sm">Überwachung aktiv</Badge>
             </div>
-          </div>
+          </Card>
         )}
 
         {processingProgress && (
-          <div className="mt-4 p-4 bg-dark-bg rounded border border-dark-border">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-sm font-medium text-dark-text">
-                {processingProgress.stage}
-              </span>
-              <span className="text-sm text-dark-textMuted">
-                {processingProgress.progress}%
-              </span>
+          <Card variant="outlined" className="mt-4">
+            <div className="space-y-3">
+              <div className="flex justify-between items-center">
+                <span className="text-sm font-medium text-dark-text capitalize">
+                  {processingProgress.stage}
+                </span>
+                <span className="text-sm text-dark-textMuted">
+                  {processingProgress.progress}%
+                </span>
+              </div>
+              <ProgressBar
+                value={processingProgress.progress}
+                variant="primary"
+                size="md"
+                showLabel={false}
+              />
+              {processingProgress.message && (
+                <p className="text-xs text-dark-textMuted">{processingProgress.message}</p>
+              )}
+              {processingProgress.filePath && (
+                <div className="flex items-center gap-2 text-xs text-dark-textMuted">
+                  <FileText className="w-3 h-3 flex-shrink-0" />
+                  <span className="truncate">{processingProgress.filePath}</span>
+                </div>
+              )}
             </div>
-            <div className="w-full bg-dark-surface rounded-full h-2 mb-2">
-              <div
-                className="bg-blue-600 h-2 rounded-full transition-all"
-                style={{ width: `${processingProgress.progress}%` }}
-              ></div>
-            </div>
-            {processingProgress.message && (
-              <p className="text-xs text-dark-textMuted">{processingProgress.message}</p>
-            )}
-            {processingProgress.filePath && (
-              <p className="text-xs text-dark-textMuted mt-1 truncate">
-                {processingProgress.filePath}
-              </p>
-            )}
-          </div>
+          </Card>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

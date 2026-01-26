@@ -21,57 +21,91 @@ export interface ZUGFeRDData {
     unitPrice?: string;
     total?: string;
   }>;
+  type?: 'ZUGFeRD' | 'XRechnung';
 }
 
 /**
- * Check if PDF contains ZUGFeRD data
+ * Check if PDF contains ZUGFeRD or XRechnung data
  */
-export async function hasZUGFeRDData(pdfPath: string): Promise<boolean> {
+export async function hasZUGFeRDData(pdfPath: string): Promise<{ hasZUGFeRD: boolean; hasXRechnung: boolean }> {
   try {
     const buffer = await fs.readFile(pdfPath);
     const pdfContent = buffer.toString('binary');
     
     // ZUGFeRD XML is embedded in PDF as attachment
     // Look for XML markers
-    return pdfContent.includes('ZUGFeRD') || pdfContent.includes('zugferd');
+    const hasZUGFeRD = pdfContent.includes('ZUGFeRD') || pdfContent.includes('zugferd') || pdfContent.includes('Factur-X');
+    const hasXRechnung = pdfContent.includes('XRechnung') || pdfContent.includes('xrechnung') || pdfContent.includes('urn:cen.eu:en16931:2017');
+    
+    return { hasZUGFeRD, hasXRechnung };
   } catch (error) {
-    return false;
+    return { hasZUGFeRD: false, hasXRechnung: false };
   }
 }
 
 /**
- * Extract ZUGFeRD XML from PDF
+ * Check if PDF contains any structured invoice data (ZUGFeRD or XRechnung)
  */
-async function extractZUGFeRDXML(pdfPath: string): Promise<string | null> {
+export async function hasStructuredInvoiceData(pdfPath: string): Promise<boolean> {
+  const result = await hasZUGFeRDData(pdfPath);
+  return result.hasZUGFeRD || result.hasXRechnung;
+}
+
+/**
+ * Extract ZUGFeRD or XRechnung XML from PDF
+ */
+async function extractInvoiceXML(pdfPath: string): Promise<{ xml: string | null; type: 'ZUGFeRD' | 'XRechnung' | null }> {
   try {
     const buffer = await fs.readFile(pdfPath);
     const pdfContent = buffer.toString('binary');
     
-    // ZUGFeRD XML is typically embedded between XML markers
-    // This is a simplified extraction - production would need proper PDF parsing
+    // Try to find XML content
     const xmlStart = pdfContent.indexOf('<?xml');
-    const xmlEnd = pdfContent.lastIndexOf('</CrossIndustryDocument>') + '</CrossIndustryDocument>'.length;
-    
-    if (xmlStart === -1 || xmlEnd === -1) {
-      return null;
+    if (xmlStart === -1) {
+      return { xml: null, type: null };
     }
     
-    return pdfContent.substring(xmlStart, xmlEnd);
+    // Try ZUGFeRD/Factur-X format first
+    const zugferdEnd = pdfContent.indexOf('</CrossIndustryDocument>', xmlStart);
+    if (zugferdEnd !== -1) {
+      const xml = pdfContent.substring(xmlStart, zugferdEnd + '</CrossIndustryDocument>'.length);
+      // Determine type based on content
+      const type = xml.includes('urn:cen.eu:en16931:2017') ? 'XRechnung' : 'ZUGFeRD';
+      return { xml, type };
+    }
+    
+    // Try alternative XML structures
+    const alternativeEnds = [
+      '</Invoice>',
+      '</InvoiceType>',
+      '</ubl:Invoice>',
+    ];
+    
+    for (const endTag of alternativeEnds) {
+      const endPos = pdfContent.indexOf(endTag, xmlStart);
+      if (endPos !== -1) {
+        const xml = pdfContent.substring(xmlStart, endPos + endTag.length);
+        const type = xml.includes('urn:cen.eu:en16931:2017') || xml.includes('XRechnung') ? 'XRechnung' : 'ZUGFeRD';
+        return { xml, type };
+      }
+    }
+    
+    return { xml: null, type: null };
   } catch (error) {
-    await addLogEntry('error', 'Failed to extract ZUGFeRD XML', {
+    await addLogEntry('error', 'Failed to extract invoice XML', {
       pdfPath,
       error: error instanceof Error ? error.message : 'Unknown error',
     });
-    return null;
+    return { xml: null, type: null };
   }
 }
 
 /**
- * Parse ZUGFeRD XML data
+ * Parse ZUGFeRD or XRechnung XML data
  */
 export async function parseZUGFeRD(pdfPath: string): Promise<ZUGFeRDData | null> {
   try {
-    const xmlContent = await extractZUGFeRDXML(pdfPath);
+    const { xml: xmlContent, type } = await extractInvoiceXML(pdfPath);
     
     if (!xmlContent) {
       return null;
@@ -82,7 +116,9 @@ export async function parseZUGFeRD(pdfPath: string): Promise<ZUGFeRDData | null>
       mergeAttrs: true,
     });
 
-    const zugferdData: ZUGFeRDData = {};
+    const zugferdData: ZUGFeRDData = {
+      type: type || undefined,
+    };
 
     // Extract invoice number
     if (result.CrossIndustryDocument?.SpecifiedExchangedDocument?.ID) {
@@ -126,15 +162,16 @@ export async function parseZUGFeRD(pdfPath: string): Promise<ZUGFeRDData | null>
       };
     }
 
-    await addLogEntry('info', 'ZUGFeRD data parsed successfully', {
+    await addLogEntry('info', `${type || 'ZUGFeRD'} data parsed successfully`, {
       pdfPath,
       invoiceNumber: zugferdData.invoiceNumber,
+      type: type || 'ZUGFeRD',
     });
 
     return zugferdData;
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    await addLogEntry('error', 'Failed to parse ZUGFeRD data', {
+    await addLogEntry('error', 'Failed to parse invoice XML data', {
       pdfPath,
       error: errorMessage,
     });
@@ -143,27 +180,138 @@ export async function parseZUGFeRD(pdfPath: string): Promise<ZUGFeRDData | null>
 }
 
 /**
- * Generate filename from ZUGFeRD data
+ * Generate filename from ZUGFeRD/XRechnung data using naming pattern
  */
-export function generateFilenameFromZUGFeRD(data: ZUGFeRDData): string {
-  const parts: string[] = [];
-
+export function generateFilenameFromZUGFeRD(
+  data: ZUGFeRDData,
+  namingPattern?: string
+): string {
+  // Parse invoice date
+  let normalizedDate = '';
+  let dateParts = { year: '', month: '', day: '' };
+  
   if (data.invoiceDate) {
-    // Format date (assuming ISO format)
-    const date = new Date(data.invoiceDate);
-    const formattedDate = date.toISOString().split('T')[0].replace(/-/g, '-');
-    parts.push(formattedDate);
+    try {
+      const date = new Date(data.invoiceDate);
+      if (!isNaN(date.getTime())) {
+        normalizedDate = date.toISOString().split('T')[0];
+        dateParts = {
+          year: date.getFullYear().toString(),
+          month: (date.getMonth() + 1).toString().padStart(2, '0'),
+          day: date.getDate().toString().padStart(2, '0'),
+        };
+      }
+    } catch {
+      // If date parsing fails, use current date
+      const now = new Date();
+      normalizedDate = now.toISOString().split('T')[0];
+      dateParts = {
+        year: now.getFullYear().toString(),
+        month: (now.getMonth() + 1).toString().padStart(2, '0'),
+        day: now.getDate().toString().padStart(2, '0'),
+      };
+    }
+  } else {
+    // Use current date if no date in data
+    const now = new Date();
+    normalizedDate = now.toISOString().split('T')[0];
+    dateParts = {
+      year: now.getFullYear().toString(),
+      month: (now.getMonth() + 1).toString().padStart(2, '0'),
+      day: now.getDate().toString().padStart(2, '0'),
+    };
   }
 
-  if (data.invoiceNumber) {
-    parts.push(data.invoiceNumber);
-  } else if (data.supplier?.name) {
-    parts.push(data.supplier.name.substring(0, 20).replace(/[^a-zA-Z0-9]/g, '_'));
+  // Extract supplier/vendor information
+  const supplierName = data.supplier?.name || '';
+  const supplierShort = supplierName
+    ? supplierName
+        .replace(/^(GmbH|AG|Ltd|Inc|Corp|Co\.|Company)\s*/i, '')
+        .trim()
+        .split(/\s+/)[0]
+        .substring(0, 5)
+        .toUpperCase()
+    : 'unknown';
+
+  const vendorName = sanitizeVendorName(supplierName || 'unknown');
+
+  // Extract invoice number
+  const invoiceNumber = data.invoiceNumber || 'document';
+
+  // Extract amount
+  const amount = data.amount || '0';
+  const amountValue = amount.replace(/[€\s]/g, '').replace(',', '.');
+
+  // Extract currency
+  const currency = data.currency || 'EUR';
+
+  // Extract buyer name
+  const buyerName = data.buyer?.name || '';
+  const buyerShort = buyerName
+    ? buyerName
+        .replace(/^(GmbH|AG|Ltd|Inc|Corp|Co\.|Company)\s*/i, '')
+        .trim()
+        .split(/\s+/)[0]
+        .substring(0, 5)
+        .toUpperCase()
+    : '';
+
+  // Use naming pattern if provided
+  if (namingPattern) {
+    let filename = namingPattern
+      // Date placeholders
+      .replace(/{date}/g, normalizedDate)
+      .replace(/{year}/g, dateParts.year)
+      .replace(/{month}/g, dateParts.month)
+      .replace(/{day}/g, dateParts.day)
+      .replace(/{yearMonth}/g, `${dateParts.year}-${dateParts.month}`)
+      // Invoice placeholders
+      .replace(/{invoice}/g, invoiceNumber)
+      // Vendor/Supplier placeholders
+      .replace(/{vendor}/g, vendorName)
+      .replace(/{vendorShort}/g, supplierShort)
+      .replace(/{supplier}/g, vendorName)
+      .replace(/{supplierShort}/g, supplierShort)
+      // Amount placeholders
+      .replace(/{amount}/g, amountValue)
+      .replace(/{currency}/g, currency)
+      // Buyer placeholders
+      .replace(/{buyer}/g, buyerName || 'unknown')
+      .replace(/{buyerShort}/g, buyerShort || 'unk')
+      // Type placeholder
+      .replace(/{type}/g, data.type || 'ZUGFeRD');
+    
+    // Remove any remaining placeholders that weren't replaced
+    filename = filename.replace(/{[^}]+}/g, '');
+    
+    return sanitizeFilename(filename);
+  }
+
+  // Fallback to default pattern if no naming pattern provided
+  const parts: string[] = [];
+  if (normalizedDate) {
+    parts.push(normalizedDate);
+  }
+  if (invoiceNumber) {
+    parts.push(invoiceNumber);
+  } else if (supplierName) {
+    parts.push(vendorName);
   }
 
   const filename = parts.join('_') || 'zugferd_invoice';
   
   return sanitizeFilename(filename);
+}
+
+/**
+ * Sanitize vendor name for filename
+ */
+function sanitizeVendorName(vendor: string): string {
+  return vendor
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[<>:"/\\|?*]/g, '')
+    .substring(0, 50);
 }
 
 /**
