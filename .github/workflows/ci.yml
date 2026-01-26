@@ -68,10 +68,13 @@ jobs:
       - name: Build Electron app
         run: npm run build:electron
 
-      - name: Verify build output
+      - name: Verify build output (Windows)
+        if: matrix.platform == 'win'
         run: |
-          if [ "${{ matrix.platform }}" == "win" ]; then
-            test -d dist-electron && echo "Windows build successful"
-          else
-            test -d dist-electron && echo "macOS build successful"
-          fi
+          if (Test-Path dist-electron) { Write-Host "Windows build successful" } else { exit 1 }
+        shell: pwsh
+
+      - name: Verify build output (macOS)
+        if: matrix.platform == 'mac'
+        run: |
+          test -d dist-electron && echo "macOS build successful"
