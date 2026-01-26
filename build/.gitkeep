@@ -1,0 +1,9 @@
+# Build Resources Directory
+
+This directory contains build resources like icons and installer scripts.
+
+Place your application icons here:
+- `icon.ico` - Windows icon (256x256 or larger)
+- `icon.icns` - macOS icon
+
+For now, electron-builder will use default icons if these files don't exist.

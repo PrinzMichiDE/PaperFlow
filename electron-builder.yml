@@ -1,0 +1,73 @@
+appId: com.paperflow.app
+productName: PaperFlow
+copyright: Copyright © 2026
+
+# GitHub Auto-Updates Configuration
+publish:
+  provider: github
+  owner: PrinzMichiDE
+  repo: PaperFlow
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - prisma/schema.prisma
+  - "!**/node_modules/@prisma/client/**/*"
+  - "!**/node_modules/.prisma/**/*"
+  - "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}"
+  - "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}"
+  - "!**/node_modules/*.d.ts"
+  - "!**/node_modules/.bin"
+  - "!**/*.{iml,o,hprof,orig,pyc,pyo,rbc,swp,csproj,sln,xproj}"
+  - "!.editorconfig"
+  - "!**/._*"
+  - "!**/{.DS_Store,.git,.hg,.svn,CVS,RCS,SCCS,.gitignore,.gitattributes}"
+  - "!**/{__pycache__,thumbs.db,.flowconfig,.idea,.vs,.nyc_output}"
+  - "!**/{appveyor.yml,.travis.yml,circle.yml}"
+  - "!**/{npm-debug.log,yarn.lock,.yarn-integrity,.yarn-metadata.json}"
+
+asarUnpack:
+  - "node_modules/@prisma/client/**/*"
+  - "node_modules/.prisma/**/*"
+
+extraResources:
+  - from: prisma/schema.prisma
+    to: prisma/schema.prisma
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-Setup-${arch}.${ext}
+  publisherName: PaperFlow
+  requestedExecutionLevel: asInvoker
+  signAndEditExecutable: false
+
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  icon: build/icon.icns
+  category: public.app-category.utilities
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  hardenedRuntime: true
+  gatekeeperAssess: false
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: PaperFlow
+  deleteAppDataOnUninstall: false
+  displayLanguageSelector: false
+  multiLanguageInstaller: false
