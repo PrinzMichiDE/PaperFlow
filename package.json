@@ -1,0 +1,32 @@
+{
+  "name": "datei-butler",
+  "version": "1.0.0",
+  "description": "Multi-platform PDF document processing application with AI-powered naming",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:desktop": "npm run dev --workspace=packages/desktop",
+    "build:desktop": "npm run build --workspace=packages/desktop",
+    "dev:mobile": "npm run dev --workspace=packages/mobile",
+    "build:mobile": "npm run build --workspace=packages/mobile",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:studio": "prisma studio"
+  },
+  "keywords": [
+    "pdf",
+    "document-processing",
+    "ai",
+    "ocr",
+    "automation"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "prisma": "^5.9.0",
+    "typescript": "^5.3.3"
+  }
+}

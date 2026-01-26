@@ -1,0 +1,60 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Profile {
+  id          String   @id @default(uuid())
+  name        String
+  config      String   // JSON string for profile configuration
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  processedFiles ProcessedFile[]
+  
+  @@index([name])
+}
+
+model ProcessedFile {
+  id          String   @id @default(uuid())
+  fileHash    String   @unique
+  originalPath String
+  newPath     String
+  processedAt DateTime @default(now())
+  profileId   String?
+  
+  profile     Profile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  
+  @@index([fileHash])
+  @@index([profileId])
+  @@index([processedAt])
+}
+
+model Settings {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       String   // JSON string for settings value
+  updatedAt   DateTime @updatedAt
+  
+  @@index([key])
+}
+
+model LogEntry {
+  id          String   @id @default(uuid())
+  timestamp   DateTime @default(now())
+  level       String   // "info" | "warn" | "error" | "debug"
+  message     String
+  metadata    String?  // JSON string for additional metadata
+  profileId   String?
+  
+  @@index([timestamp])
+  @@index([level])
+  @@index([profileId])
+}

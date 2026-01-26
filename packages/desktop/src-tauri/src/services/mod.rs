@@ -1,0 +1,10 @@
+pub mod database;
+pub mod file_watcher;
+pub mod pdf_processor;
+pub mod ocr_service;
+pub mod ai_service;
+pub mod email_service;
+pub mod zugferd_parser;
+pub mod duplicate_detector;
+pub mod logger;
+pub mod file_processor;
