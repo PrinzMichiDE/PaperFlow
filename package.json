@@ -23,7 +23,7 @@
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
-    "@prisma/client": "^6.1.0",
+    "@prisma/client": "^7.3.0",
     "axios": "^1.13.3",
     "better-sqlite3": "^12.6.2",
     "chokidar": "^5.0.0",
