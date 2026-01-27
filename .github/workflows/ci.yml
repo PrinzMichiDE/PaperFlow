@@ -38,6 +38,7 @@ jobs:
   build-test:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false  # Continue other builds even if one fails
       matrix:
         os: [windows-latest, macos-latest]
         include:

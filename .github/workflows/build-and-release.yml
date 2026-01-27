@@ -15,6 +15,7 @@ jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false  # Continue other builds even if one fails
       matrix:
         os: [windows-latest, macos-latest]
         include:
@@ -38,8 +39,11 @@ jobs:
         run: |
           npm ci || npm install
         continue-on-error: false
+        timeout-minutes: 15
         env:
           npm_config_build_from_source: false
+          ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
+          ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
 
       - name: Generate Prisma Client
         run: npm run prisma:generate
