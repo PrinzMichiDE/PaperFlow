@@ -1,6 +1,6 @@
 {
   "name": "paperflow",
-  "version": "1.0.0",
+  "version": "0.1.1",
   "description": "Automated PDF processing with AI-powered naming and email integration",
   "main": "dist-electron/main.js",
   "author": "",
