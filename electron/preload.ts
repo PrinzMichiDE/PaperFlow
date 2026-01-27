@@ -15,6 +15,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     openDirectory: () => ipcRenderer.invoke('dialog:open-directory'),
     openFile: (options?: Electron.OpenDialogOptions) => 
       ipcRenderer.invoke('dialog:open-file', options),
+    saveFile: (options?: Electron.SaveDialogOptions) =>
+      ipcRenderer.invoke('dialog:save-file', options),
+  },
+  
+  // File operations
+  fileOps: {
+    readText: (filePath: string) => ipcRenderer.invoke('file:read-text', filePath),
+    writeText: (filePath: string, content: string) => ipcRenderer.invoke('file:write-text', filePath, content),
   },
 
   // File operations
@@ -32,6 +40,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAll: () => ipcRenderer.invoke('profile:get-all'),
     save: (profile: unknown) => ipcRenderer.invoke('profile:save', profile),
     delete: (id: string) => ipcRenderer.invoke('profile:delete', id),
+  },
+
+  // Export/Import
+  exportImport: {
+    exportProfilesAndSettings: () => ipcRenderer.invoke('export:profiles-and-settings'),
+    importProfilesAndSettings: (jsonData: string, options?: { overwriteExisting?: boolean; skipSettings?: boolean }) => 
+      ipcRenderer.invoke('import:profiles-and-settings', jsonData, options),
   },
 
   // Logging (to be implemented)
@@ -87,6 +102,11 @@ export type ElectronAPI = {
   dialog: {
     openDirectory: () => Promise<string | null>;
     openFile: (options?: Electron.OpenDialogOptions) => Promise<string | null>;
+    saveFile: (options?: Electron.SaveDialogOptions) => Promise<string | null>;
+  };
+  fileOps: {
+    readText: (filePath: string) => Promise<string>;
+    writeText: (filePath: string, content: string) => Promise<void>;
   };
   file: {
     startMonitoring: (profileId: string) => Promise<void>;
@@ -97,6 +117,10 @@ export type ElectronAPI = {
     getAll: () => Promise<unknown[]>;
     save: (profile: unknown) => Promise<unknown>;
     delete: (id: string) => Promise<void>;
+  };
+  exportImport: {
+    exportProfilesAndSettings: () => Promise<string>;
+    importProfilesAndSettings: (jsonData: string, options?: { overwriteExisting?: boolean; skipSettings?: boolean }) => Promise<{ profilesImported: number; settingsImported: number; errors: string[] }>;
   };
   log: {
     getAll: (limit: number) => Promise<unknown[]>;

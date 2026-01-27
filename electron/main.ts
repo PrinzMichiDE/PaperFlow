@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, session } from 'electron';
 import path from 'path';
 import { initializeDatabase, closeDatabase } from './services/database';
 import { initializeUpdater, checkForUpdates } from './services/updater';
@@ -93,6 +93,20 @@ function setAppIcon(): void {
 
 // App event handlers
 app.whenReady().then(async () => {
+  // Set Content-Security-Policy
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [
+          isDev
+            ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:* http://localhost:*; img-src 'self' data: https:;"
+            : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;"
+        ],
+      },
+    });
+  });
+
   // Set app icon
   setAppIcon();
   
@@ -156,7 +170,7 @@ ipcMain.handle('app:open-external', async (_, url: string) => {
 });
 
 // Setup IPC handlers from services
-import { setupProfileHandlers, setupLogHandlers, setupEmailHandlers, setupAIHandlers, setupFileHandlers } from './services/ipc-handlers';
+import { setupProfileHandlers, setupLogHandlers, setupEmailHandlers, setupAIHandlers, setupFileHandlers, setupExportImportHandlers } from './services/ipc-handlers';
 
 // Setup handlers after window is created
 function setupIpcHandlers(): void {
@@ -165,6 +179,7 @@ function setupIpcHandlers(): void {
   setupFileHandlers(mainWindow);
   setupEmailHandlers();
   setupAIHandlers();
+  setupExportImportHandlers();
 }
 
 // File dialog handlers
@@ -190,4 +205,37 @@ ipcMain.handle('dialog:open-file', async (_, options?: Electron.OpenDialogOption
   
   if (result.canceled) return null;
   return result.filePaths[0];
+});
+
+ipcMain.handle('dialog:save-file', async (_, options?: Electron.SaveDialogOptions) => {
+  if (!mainWindow) return null;
+  
+  const result = await dialog.showSaveDialog(mainWindow, {
+    filters: options?.filters || [{ name: 'All Files', extensions: ['*'] }],
+    ...options,
+  });
+  
+  if (result.canceled) return null;
+  return result.filePath;
+});
+
+ipcMain.handle('file:read-text', async (_, filePath: string): Promise<string> => {
+  try {
+    const fs = await import('fs/promises');
+    const content = await fs.readFile(filePath, 'utf-8');
+    return content;
+  } catch (error) {
+    console.error('Error reading file:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('file:write-text', async (_, filePath: string, content: string): Promise<void> => {
+  try {
+    const fs = await import('fs/promises');
+    await fs.writeFile(filePath, content, 'utf-8');
+  } catch (error) {
+    console.error('Error writing file:', error);
+    throw error;
+  }
 });

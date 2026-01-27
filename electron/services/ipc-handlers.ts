@@ -1,9 +1,22 @@
 import { ipcMain, BrowserWindow } from 'electron';
 import { prisma } from './database';
 import type { Profile, ProfileConfig, EmailConfig, ProcessResult, LogEntry } from './types';
-import { ProfileSchema, EmailConfigSchema, validateFilePath, validateProfileId, sanitizeString } from './validation';
+import { ProfileSchema, EmailConfigSchema, validateFilePath, validateFilePaths, validateProfileId, sanitizeString, migrateProfileConfig, needsMigration } from './validation';
 import { checkRateLimit } from './rate-limiter';
 import { getOpenAIModels } from './ai-service';
+
+/**
+ * Get input folders from profile config (handles both old and new format)
+ */
+function getInputFolders(config: ProfileConfig): string[] {
+  if (config.inputFolders && config.inputFolders.length > 0) {
+    return config.inputFolders;
+  }
+  if (config.inputFolder) {
+    return [config.inputFolder];
+  }
+  return [];
+}
 
 // Profile IPC Handlers
 export function setupProfileHandlers(): void {
@@ -13,12 +26,32 @@ export function setupProfileHandlers(): void {
         orderBy: { createdAt: 'asc' },
       });
       
-      return profiles.map((profile: { id: string; name: string; config: string; createdAt: Date; updatedAt: Date }) => ({
-        ...profile,
-        config: JSON.parse(profile.config) as ProfileConfig,
-        createdAt: profile.createdAt,
-        updatedAt: profile.updatedAt,
-      }));
+      const migratedProfiles: Profile[] = [];
+      
+      for (const profile of profiles) {
+        let config = JSON.parse(profile.config) as Record<string, unknown>;
+        
+        // Migrate old config format if needed
+        if (needsMigration(config)) {
+          config = migrateProfileConfig(config);
+          
+          // Save migrated config back to database
+          await prisma.profile.update({
+            where: { id: profile.id },
+            data: { config: JSON.stringify(config) },
+          });
+        }
+        
+        migratedProfiles.push({
+          id: profile.id,
+          name: profile.name,
+          config: config as unknown as ProfileConfig,
+          createdAt: profile.createdAt,
+          updatedAt: profile.updatedAt,
+        });
+      }
+      
+      return migratedProfiles;
     } catch (error) {
       console.error('Error fetching profiles:', error);
       throw error;
@@ -27,18 +60,27 @@ export function setupProfileHandlers(): void {
 
   ipcMain.handle('profile:save', async (_, profile: Omit<Profile, 'id' | 'createdAt' | 'updatedAt'>): Promise<Profile> => {
     try {
+      // Migrate config if needed
+      let configToValidate = profile.config as unknown as Record<string, unknown>;
+      if (needsMigration(configToValidate)) {
+        configToValidate = migrateProfileConfig(configToValidate);
+      }
+
       // Validate input
       const validated = ProfileSchema.parse({
         ...profile,
         name: sanitizeString(profile.name, 100),
+        config: configToValidate,
       });
 
-      // Validate file paths
-      const inputPathValidation = validateFilePath(validated.config.inputFolder);
-      if (!inputPathValidation.valid) {
-        throw new Error(`Invalid input folder: ${inputPathValidation.error}`);
+      // Validate all input folder paths
+      const inputFolders = getInputFolders(validated.config);
+      const inputPathsValidation = validateFilePaths(inputFolders);
+      if (!inputPathsValidation.valid) {
+        throw new Error(`Invalid input folders: ${inputPathsValidation.errors.join(', ')}`);
       }
 
+      // Validate output folder
       const outputPathValidation = validateFilePath(validated.config.outputFolder);
       if (!outputPathValidation.valid) {
         throw new Error(`Invalid output folder: ${outputPathValidation.error}`);
@@ -205,14 +247,25 @@ export function setupFileHandlers(mainWindow: BrowserWindow | null): void {
         throw new Error('Profile not found');
       }
 
-      const config = JSON.parse(profile.config) as ProfileConfig;
+      let config = JSON.parse(profile.config) as ProfileConfig;
 
-      // Validate config paths
-      const inputPathValidation = validateFilePath(config.inputFolder);
-      if (!inputPathValidation.valid) {
-        throw new Error(`Invalid input folder: ${inputPathValidation.error}`);
+      // Migrate if needed
+      if (needsMigration(config as unknown as Record<string, unknown>)) {
+        config = migrateProfileConfig(config as unknown as Record<string, unknown>) as unknown as ProfileConfig;
       }
 
+      // Validate all input folder paths
+      const inputFolders = getInputFolders(config);
+      if (inputFolders.length === 0) {
+        throw new Error('No input folders configured');
+      }
+      
+      const inputPathsValidation = validateFilePaths(inputFolders);
+      if (!inputPathsValidation.valid) {
+        throw new Error(`Invalid input folders: ${inputPathsValidation.errors.join(', ')}`);
+      }
+
+      // Validate output folder
       const outputPathValidation = validateFilePath(config.outputFolder);
       if (!outputPathValidation.valid) {
         throw new Error(`Invalid output folder: ${outputPathValidation.error}`);
@@ -221,6 +274,12 @@ export function setupFileHandlers(mainWindow: BrowserWindow | null): void {
       // Import file watcher dynamically
       const { startFileWatching } = await import('./file-watcher');
       await startFileWatching(profileId, config, mainWindow);
+
+      // Start email monitoring if enabled
+      if (config.emailEnabled && config.emailConfig) {
+        const { startEmailMonitoring } = await import('./email-service');
+        await startEmailMonitoring(profileId, config, mainWindow);
+      }
     } catch (error) {
       console.error('Error starting file monitoring:', error);
       throw error;
@@ -231,6 +290,10 @@ export function setupFileHandlers(mainWindow: BrowserWindow | null): void {
     try {
       const { stopFileWatching } = await import('./file-watcher');
       await stopFileWatching();
+
+      // Also stop email monitoring
+      const { stopEmailMonitoring } = await import('./email-service');
+      await stopEmailMonitoring();
     } catch (error) {
       console.error('Error stopping file monitoring:', error);
       throw error;
@@ -273,80 +336,23 @@ export function setupFileHandlers(mainWindow: BrowserWindow | null): void {
       });
 
       if (!profile) {
-        throw new Error('Profile not found');
-      }
-
-      const config = JSON.parse(profile.config) as ProfileConfig;
-
-      // Import services
-      const { calculateFileHash, isDuplicate, markAsProcessed } = await import('./duplicate-detector');
-      const { extractPDFData } = await import('./pdf-processor');
-      const { generateFilename } = await import('./ai-service');
-      const path = await import('path');
-      const fs = await import('fs/promises');
-
-      // Check for duplicates
-      const fileHash = await calculateFileHash(filePath);
-      if (await isDuplicate(fileHash)) {
         return {
           success: false,
           originalPath: filePath,
-          error: 'File already processed',
+          error: 'Profile not found',
         };
       }
 
-      // Extract PDF data
-      const pdfData = await extractPDFData(filePath);
+      let config = JSON.parse(profile.config) as ProfileConfig;
 
-      // Check for ZUGFeRD/XRechnung data
-      let hasStructuredData = false;
-      if (config.zugferdEnabled || config.xrechnungEnabled) {
-        const { hasZUGFeRD, hasXRechnung } = await import('./zugferd-parser').then(m => m.hasZUGFeRDData(filePath));
-        if ((config.zugferdEnabled && hasZUGFeRD) || (config.xrechnungEnabled && hasXRechnung)) {
-          hasStructuredData = true;
-        }
+      // Migrate if needed
+      if (needsMigration(config as unknown as Record<string, unknown>)) {
+        config = migrateProfileConfig(config as unknown as Record<string, unknown>) as unknown as ProfileConfig;
       }
 
-      // Generate filename (AI service handles fallback automatically)
-      // Pass extracted data for better rule-based naming
-      const extractedData = {
-        text: pdfData.text,
-        invoiceNumber: pdfData.invoiceNumber,
-        date: pdfData.date,
-        amount: pdfData.amount,
-      };
-      let newFilename = await generateFilename(pdfData.text, config, mainWindow, extractedData);
-      
-      // Preserve original file extension
-      const originalExt = path.extname(filePath);
-      if (!newFilename.endsWith(originalExt)) {
-        newFilename = newFilename + originalExt;
-      }
-
-      // Copy or move file
-      const outputPath = path.join(config.outputFolder, newFilename);
-      await fs.mkdir(config.outputFolder, { recursive: true });
-      
-      // If file contains ZUGFeRD/XRechnung data, copy instead of move to preserve original
-      if (hasStructuredData) {
-        await fs.copyFile(filePath, outputPath);
-      } else {
-        await fs.rename(filePath, outputPath);
-      }
-
-      // Mark as processed
-      await markAsProcessed(fileHash, filePath, outputPath, profileId);
-
-      return {
-        success: true,
-        originalPath: filePath,
-        newPath: outputPath,
-        metadata: {
-          invoiceNumber: pdfData.invoiceNumber,
-          date: pdfData.date,
-          amount: pdfData.amount,
-        },
-      };
+      // Use the shared file processor
+      const { processFile } = await import('./file-processor');
+      return await processFile(filePath, profileId, config, mainWindow, { source: 'manual' });
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       return {
@@ -431,6 +437,210 @@ export function setupAIHandlers(): void {
     } catch (error) {
       console.error('Error fetching OpenAI models:', error);
       return [];
+    }
+  });
+}
+
+// Export/Import IPC Handlers
+export function setupExportImportHandlers(): void {
+  /**
+   * Export all profiles and settings to JSON
+   */
+  ipcMain.handle('export:profiles-and-settings', async (): Promise<string> => {
+    try {
+      // Get all profiles
+      const profiles = await prisma.profile.findMany({
+        orderBy: { createdAt: 'asc' },
+      });
+
+      // Get all settings
+      const settings = await prisma.settings.findMany();
+
+      // Prepare export data
+      const exportData = {
+        version: '1.0.0',
+        exportedAt: new Date().toISOString(),
+        profiles: profiles.map(profile => ({
+          id: profile.id,
+          name: profile.name,
+          config: JSON.parse(profile.config),
+          createdAt: profile.createdAt.toISOString(),
+          updatedAt: profile.updatedAt.toISOString(),
+        })),
+        settings: settings.reduce((acc, setting) => {
+          acc[setting.key] = JSON.parse(setting.value);
+          return acc;
+        }, {} as Record<string, unknown>),
+      };
+
+      return JSON.stringify(exportData, null, 2);
+    } catch (error) {
+      console.error('Error exporting profiles and settings:', error);
+      throw error;
+    }
+  });
+
+  /**
+   * Import profiles and settings from JSON
+   */
+  ipcMain.handle('import:profiles-and-settings', async (_, jsonData: string, options?: { overwriteExisting?: boolean; skipSettings?: boolean }): Promise<{ profilesImported: number; settingsImported: number; errors: string[] }> => {
+    const errors: string[] = [];
+    let profilesImported = 0;
+    let settingsImported = 0;
+
+    try {
+      // Parse JSON data
+      let importData: {
+        version?: string;
+        exportedAt?: string;
+        profiles?: Array<{
+          id?: string;
+          name: string;
+          config: unknown;
+          createdAt?: string;
+          updatedAt?: string;
+        }>;
+        settings?: Record<string, unknown>;
+      };
+
+      try {
+        importData = JSON.parse(jsonData);
+      } catch (parseError) {
+        throw new Error('Invalid JSON format');
+      }
+
+      // Validate structure
+      if (!importData.profiles && !importData.settings) {
+        throw new Error('Import data must contain profiles or settings');
+      }
+
+      // Import profiles
+      if (importData.profiles && Array.isArray(importData.profiles)) {
+        for (const profileData of importData.profiles) {
+          try {
+            // Validate profile data
+            if (!profileData.name || typeof profileData.name !== 'string') {
+              errors.push(`Invalid profile: missing or invalid name`);
+              continue;
+            }
+
+            if (!profileData.config || typeof profileData.config !== 'object') {
+              errors.push(`Invalid profile "${profileData.name}": missing or invalid config`);
+              continue;
+            }
+
+            // Migrate config if needed
+            let configToValidate = profileData.config as Record<string, unknown>;
+            if (needsMigration(configToValidate)) {
+              configToValidate = migrateProfileConfig(configToValidate);
+            }
+
+            // Validate profile
+            const validated = ProfileSchema.parse({
+              name: sanitizeString(profileData.name, 100),
+              config: configToValidate,
+            });
+
+            // Check if profile with same name exists
+            const existing = await prisma.profile.findUnique({
+              where: { name: validated.name },
+            });
+
+            if (existing) {
+              if (options?.overwriteExisting) {
+                // Update existing profile
+                await prisma.profile.update({
+                  where: { id: existing.id },
+                  data: {
+                    config: JSON.stringify(validated.config),
+                    updatedAt: new Date(),
+                  },
+                });
+                profilesImported++;
+              } else {
+                errors.push(`Profile "${validated.name}" already exists. Use overwrite option to replace it.`);
+              }
+            } else {
+              // Check profile limit
+              const count = await prisma.profile.count();
+              if (count >= 4) {
+                errors.push(`Cannot import profile "${validated.name}": Maximum of 4 profiles allowed`);
+                continue;
+              }
+
+              // Create new profile
+              await prisma.profile.create({
+                data: {
+                  name: validated.name,
+                  config: JSON.stringify(validated.config),
+                },
+              });
+              profilesImported++;
+            }
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+            errors.push(`Failed to import profile "${profileData.name}": ${errorMessage}`);
+          }
+        }
+      }
+
+      // Import settings
+      if (!options?.skipSettings && importData.settings && typeof importData.settings === 'object') {
+        for (const [key, value] of Object.entries(importData.settings)) {
+          try {
+            // Validate key
+            if (!key || typeof key !== 'string' || key.length > 100) {
+              errors.push(`Invalid setting key: ${key}`);
+              continue;
+            }
+
+            // Validate value can be stringified
+            const valueString = JSON.stringify(value);
+
+            // Check if setting exists
+            const existing = await prisma.settings.findUnique({
+              where: { key },
+            });
+
+            if (existing) {
+              if (options?.overwriteExisting) {
+                // Update existing setting
+                await prisma.settings.update({
+                  where: { key },
+                  data: {
+                    value: valueString,
+                    updatedAt: new Date(),
+                  },
+                });
+                settingsImported++;
+              } else {
+                errors.push(`Setting "${key}" already exists. Use overwrite option to replace it.`);
+              }
+            } else {
+              // Create new setting
+              await prisma.settings.create({
+                data: {
+                  key,
+                  value: valueString,
+                },
+              });
+              settingsImported++;
+            }
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+            errors.push(`Failed to import setting "${key}": ${errorMessage}`);
+          }
+        }
+      }
+
+      return {
+        profilesImported,
+        settingsImported,
+        errors,
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      throw new Error(`Import failed: ${errorMessage}`);
     }
   });
 }

@@ -2,10 +2,31 @@ import { z } from 'zod';
 import path from 'path';
 import { app } from 'electron';
 
+// Output folder condition schema
+export const OutputFolderConditionSchema = z.object({
+  field: z.string().min(1),
+  operator: z.enum(['equals', 'contains', 'startsWith', 'endsWith', 'greaterThan', 'lessThan', 'matches']),
+  value: z.union([z.string(), z.number()]),
+});
+
+// Output folder rule schema
+export const OutputFolderRuleSchema = z.object({
+  pattern: z.string().min(1),
+  condition: OutputFolderConditionSchema.optional(),
+  priority: z.number().int().min(0).optional(),
+});
+
 // Profile validation schemas
 export const ProfileConfigSchema = z.object({
-  inputFolder: z.string().min(1, 'Input folder is required'),
+  // Deprecated: kept for backward compatibility
+  inputFolder: z.string().optional(),
+  // New: array of input folders
+  inputFolders: z.array(z.string().min(1)).min(1, 'At least one input folder is required'),
   outputFolder: z.string().min(1, 'Output folder is required'),
+  // Dynamic output folder pattern
+  outputFolderPattern: z.string().optional(),
+  // Rule-based output folder routing
+  outputFolderRules: z.array(OutputFolderRuleSchema).optional(),
   namingPattern: z.string().default('{date}_{invoice}'),
   aiProvider: z.enum(['openai', 'ollama', 'none']).default('none'),
   aiApiKey: z.string().optional(),
@@ -108,4 +129,58 @@ export function validateApiKey(apiKey: string, provider: 'openai' | 'ollama'): b
   }
   // Ollama doesn't require API keys, but URL validation
   return true;
+}
+
+/**
+ * Validate multiple file paths
+ */
+export function validateFilePaths(filePaths: string[]): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  
+  for (const filePath of filePaths) {
+    const result = validateFilePath(filePath);
+    if (!result.valid) {
+      errors.push(`${filePath}: ${result.error}`);
+    }
+  }
+  
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Migrate old profile config format to new format
+ * Converts inputFolder (string) to inputFolders (string[])
+ */
+export function migrateProfileConfig(config: Record<string, unknown>): Record<string, unknown> {
+  const migrated = { ...config };
+  
+  // Migrate inputFolder to inputFolders
+  if ('inputFolder' in migrated && !('inputFolders' in migrated)) {
+    const inputFolder = migrated.inputFolder as string;
+    if (inputFolder && typeof inputFolder === 'string') {
+      migrated.inputFolders = [inputFolder];
+    } else {
+      migrated.inputFolders = [];
+    }
+  }
+  
+  // Ensure inputFolders is always an array
+  if (!('inputFolders' in migrated) || !Array.isArray(migrated.inputFolders)) {
+    migrated.inputFolders = [];
+  }
+  
+  // Ensure outputFolderRules is an array if present
+  if ('outputFolderRules' in migrated && !Array.isArray(migrated.outputFolderRules)) {
+    migrated.outputFolderRules = [];
+  }
+  
+  return migrated;
+}
+
+/**
+ * Check if profile config needs migration
+ */
+export function needsMigration(config: Record<string, unknown>): boolean {
+  // Needs migration if has inputFolder but no inputFolders
+  return 'inputFolder' in config && !('inputFolders' in config);
 }

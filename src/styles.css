@@ -1,16 +1,61 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PAPERFLOW - Fluent UI Design System
+   Clean, professional design with clear structure
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* ─────────────────────────────────────────────────────────────────────────
+     CORE COLORS - Fluent UI compatible
+     ───────────────────────────────────────────────────────────────────────── */
+  --color-dark-bg: #0a0a0f;
+  --color-dark-bgSecondary: #12121a;
+  --color-dark-surface: #1a1a24;
+  --color-dark-surfaceHover: #22222e;
+  --color-dark-surfaceActive: #2a2a38;
+  --color-dark-border: #2d2d3a;
+  --color-dark-borderLight: #3d3d4a;
+  --color-dark-text: #f0f0f5;
+  --color-dark-textMuted: #a8a8b8;
+  --color-dark-textSubtle: #7a7a8a;
+
+  /* Semantic colors */
+  --color-primary-500: #8b5cf6;
+  --color-primary-600: #7c3aed;
+  --color-accent-500: #6366f1;
+  --color-accent-600: #4f46e5;
+  --color-success-500: #10b981;
+  --color-success-600: #059669;
+  --color-error-500: #f43f5e;
+  --color-error-600: #e11d48;
+  --color-warning-500: #f59e0b;
+  --color-warning-600: #d97706;
+
+  /* ─────────────────────────────────────────────────────────────────────────
+     TYPOGRAPHY
+     ───────────────────────────────────────────────────────────────────────── */
+  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+
+  /* ─────────────────────────────────────────────────────────────────────────
+     BORDER RADIUS
+     ───────────────────────────────────────────────────────────────────────── */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BASE STYLES - Clean and professional
+   ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
   line-height: 1.5;
   font-weight: 400;
-
-  color-scheme: dark;
-  background-color: #1a1a1a;
-  color: #e5e5e5;
-
+  color-scheme: light dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -23,150 +68,164 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background-color: #ffffff;
+  color: #1a1a1a;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background-color: #0a0a0a;
+    color: #f5f5f5;
+  }
 }
 
 #root {
   width: 100%;
-  height: 100vh;
+  min-height: 100vh;
 }
 
-/* Animations */
+/* ═══════════════════════════════════════════════════════════════════════════
+   ANIMATIONS - Subtle and professional
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 @keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeInUp {
   from {
     opacity: 0;
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-  }
-}
-
-@keyframes fadeOut {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes slideInUp {
-  from {
-    transform: translateY(10px);
-    opacity: 0;
-  }
-  to {
     transform: translateY(0);
-    opacity: 1;
   }
 }
 
-@keyframes slideInDown {
+@keyframes fadeInDown {
   from {
-    transform: translateY(-10px);
     opacity: 0;
+    transform: translateY(-8px);
   }
   to {
-    transform: translateY(0);
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
 @keyframes slideInLeft {
   from {
-    transform: translateX(-10px);
     opacity: 0;
+    transform: translateX(-8px);
   }
   to {
-    transform: translateX(0);
     opacity: 1;
+    transform: translateX(0);
   }
 }
 
 @keyframes slideInRight {
   from {
-    transform: translateX(10px);
     opacity: 0;
+    transform: translateX(8px);
   }
   to {
-    transform: translateX(0);
     opacity: 1;
+    transform: translateX(0);
   }
 }
 
 @keyframes scaleIn {
   from {
-    transform: scale(0.95);
     opacity: 0;
+    transform: scale(0.98);
   }
   to {
-    transform: scale(1);
     opacity: 1;
+    transform: scale(1);
   }
 }
 
 @keyframes spin {
-  from {
-    transform: rotate(0deg);
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Animation Classes */
+.animate-fadeIn { animation: fadeIn 0.2s ease-out forwards; }
+.animate-fadeInUp { animation: fadeInUp 0.25s ease-out forwards; }
+.animate-fadeInDown { animation: fadeInDown 0.25s ease-out forwards; }
+.animate-slideInLeft { animation: slideInLeft 0.25s ease-out forwards; }
+.animate-slideInRight { animation: slideInRight 0.25s ease-out forwards; }
+.animate-scaleIn { animation: scaleIn 0.2s ease-out forwards; }
+.animate-spin { animation: spin 1s linear infinite; }
+
+/* Staggered animations */
+.stagger-1 { animation-delay: 0.05s; }
+.stagger-2 { animation-delay: 0.1s; }
+.stagger-3 { animation-delay: 0.15s; }
+.stagger-4 { animation-delay: 0.2s; }
+.stagger-5 { animation-delay: 0.25s; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   TRANSITIONS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.transition-fast { transition: all 0.15s ease; }
+.transition-normal { transition: all 0.2s ease; }
+.transition-slow { transition: all 0.3s ease; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   SCROLLBAR STYLING - Clean and minimal
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+@media (prefers-color-scheme: dark) {
+  ::-webkit-scrollbar-thumb {
+    background: #475569;
   }
-  to {
-    transform: rotate(360deg);
+  
+  ::-webkit-scrollbar-thumb:hover {
+    background: #64748b;
   }
 }
 
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
+/* ═══════════════════════════════════════════════════════════════════════════
+   FOCUS & ACCESSIBILITY
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-/* Animation classes */
-.animate-fadeIn {
-  animation: fadeIn 0.2s ease-in-out;
-}
-
-.animate-fadeOut {
-  animation: fadeOut 0.2s ease-in-out;
-}
-
-.animate-slideInUp {
-  animation: slideInUp 0.3s ease-out;
-}
-
-.animate-slideInDown {
-  animation: slideInDown 0.3s ease-out;
-}
-
-.animate-slideInLeft {
-  animation: slideInLeft 0.3s ease-out;
-}
-
-.animate-slideInRight {
-  animation: slideInRight 0.3s ease-out;
-}
-
-.animate-scaleIn {
-  animation: scaleIn 0.2s ease-out;
-}
-
-/* Utility classes */
-.smooth-scroll {
-  scroll-behavior: smooth;
-}
-
-/* Focus visible styles for better accessibility */
-*:focus-visible {
-  outline: 2px solid rgb(59, 130, 246);
+*:focus-visible:not([data-fluent-component]) {
+  outline: 2px solid #3b82f6;
   outline-offset: 2px;
 }
 
-/* Screen reader only class */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -179,33 +238,68 @@ body {
   border-width: 0;
 }
 
-.sr-only:focus,
-.focus\:not-sr-only:focus {
-  position: static;
-  width: auto;
-  height: auto;
-  padding: inherit;
-  margin: inherit;
-  overflow: visible;
-  clip: auto;
-  white-space: normal;
+/* ═══════════════════════════════════════════════════════════════════════════
+   TOUCH-FRIENDLY DESIGN (WCAG 2.5.5)
+   Minimum touch targets of 44x44px
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
 }
 
-/* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+@media (pointer: coarse) {
+  button:not(.btn-icon):not([data-fluent-component]),
+  [role="button"]:not([data-fluent-component]),
+  a:not(.inline-link):not([data-fluent-component]),
+  input[type="checkbox"],
+  input[type="radio"],
+  select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  
+  input[type="checkbox"],
+  input[type="radio"] {
+    padding: 10px;
+    margin: -10px;
+    background-clip: content-box;
+  }
+  
+  .touch-spacing > * + * {
+    margin-top: 12px;
+  }
 }
 
-::-webkit-scrollbar-track {
-  background: #1a1a1a;
+/* Skip link for keyboard navigation */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 0;
+  z-index: 9999;
+  padding: 16px 24px;
+  background: #3b82f6;
+  color: white;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 0 0 8px 0;
+  transition: top 0.2s ease;
 }
 
-::-webkit-scrollbar-thumb {
-  background: #404040;
-  border-radius: 4px;
+.skip-link:focus {
+  top: 0;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #4a4a4a;
+/* ═══════════════════════════════════════════════════════════════════════════
+   SELECTION
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+::selection {
+  background: rgba(59, 130, 246, 0.2);
+  color: inherit;
+}
+
+::-moz-selection {
+  background: rgba(59, 130, 246, 0.2);
+  color: inherit;
 }

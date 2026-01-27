@@ -1,4 +1,5 @@
-import { HTMLAttributes, ReactNode, useState } from 'react';
+import { HTMLAttributes, ReactNode } from 'react';
+import { Tooltip as FluentTooltip } from '@fluentui/react-components';
 import { cn } from '../../lib/utils';
 
 interface TooltipProps extends HTMLAttributes<HTMLDivElement> {
@@ -8,20 +9,17 @@ interface TooltipProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
 }
 
-const positionStyles = {
-  top: 'bottom-full left-1/2 -translate-x-1/2 mb-2',
-  bottom: 'top-full left-1/2 -translate-x-1/2 mt-2',
-  left: 'right-full top-1/2 -translate-y-1/2 mr-2',
-  right: 'left-full top-1/2 -translate-y-1/2 ml-2',
+const positionMap: Record<string, 'above' | 'below' | 'before' | 'after'> = {
+  top: 'above',
+  bottom: 'below',
+  left: 'before',
+  right: 'after',
 };
 
-const arrowStyles = {
-  top: 'top-full left-1/2 -translate-x-1/2 border-t-dark-surface border-l-transparent border-r-transparent border-b-transparent',
-  bottom: 'bottom-full left-1/2 -translate-x-1/2 border-b-dark-surface border-l-transparent border-r-transparent border-t-transparent',
-  left: 'left-full top-1/2 -translate-y-1/2 border-l-dark-surface border-t-transparent border-b-transparent border-r-transparent',
-  right: 'right-full top-1/2 -translate-y-1/2 border-r-dark-surface border-t-transparent border-b-transparent border-l-transparent',
-};
-
+/**
+ * Tooltip - Shows contextual information on hover/focus
+ * Accessible: supports keyboard focus and screen readers
+ */
 export default function Tooltip({
   content,
   position = 'top',
@@ -29,48 +27,77 @@ export default function Tooltip({
   children,
   className,
 }: TooltipProps) {
-  const [isVisible, setIsVisible] = useState(false);
-  const [timeoutId, setTimeoutId] = useState<NodeJS.Timeout | null>(null);
-
-  const handleMouseEnter = () => {
-    const id = setTimeout(() => {
-      setIsVisible(true);
-    }, delay);
-    setTimeoutId(id);
-  };
-
-  const handleMouseLeave = () => {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-      setTimeoutId(null);
-    }
-    setIsVisible(false);
-  };
-
   return (
-    <div
-      className={cn('relative inline-block', className)}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+    <FluentTooltip
+      content={content}
+      positioning={positionMap[position] || 'above'}
+      relationship="label"
+      withArrow
+      data-fluent-component="true"
     >
+      <div className={cn('inline-block', className)}>
+        {children}
+      </div>
+    </FluentTooltip>
+  );
+}
+
+/**
+ * HelpText - Inline help text with optional tooltip icon
+ */
+interface HelpTextProps {
+  children: ReactNode;
+  className?: string;
+}
+
+export function HelpText({ children, className }: HelpTextProps) {
+  return (
+    <p className={cn('text-xs text-gray-600 dark:text-gray-400', className)}>
       {children}
-      {isVisible && (
-        <div
-          className={cn(
-            'absolute z-tooltip px-2 py-1 text-xs text-dark-text bg-dark-surface rounded-md shadow-lg border border-dark-border whitespace-nowrap',
-            positionStyles[position]
-          )}
-          role="tooltip"
+    </p>
+  );
+}
+
+/**
+ * InfoTooltip - Icon with tooltip for contextual help
+ */
+interface InfoTooltipProps {
+  content: ReactNode;
+  position?: 'top' | 'bottom' | 'left' | 'right';
+  className?: string;
+}
+
+export function InfoTooltip({ content, position = 'top', className }: InfoTooltipProps) {
+  return (
+    <Tooltip content={content} position={position}>
+      <button
+        type="button"
+        className={cn(
+          'inline-flex items-center justify-center',
+          'w-5 h-5 rounded-full',
+          'bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600',
+          'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100',
+          'transition-colors duration-200',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+          className
+        )}
+        aria-label="Mehr Informationen"
+      >
+        <svg 
+          className="w-3 h-3" 
+          fill="none" 
+          viewBox="0 0 24 24" 
+          stroke="currentColor"
+          aria-hidden="true"
         >
-          {content}
-          <div
-            className={cn(
-              'absolute w-0 h-0 border-4',
-              arrowStyles[position]
-            )}
+          <path 
+            strokeLinecap="round" 
+            strokeLinejoin="round" 
+            strokeWidth={2} 
+            d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" 
           />
-        </div>
-      )}
-    </div>
+        </svg>
+      </button>
+    </Tooltip>
   );
 }

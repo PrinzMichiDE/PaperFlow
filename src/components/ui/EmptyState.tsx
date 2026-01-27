@@ -1,6 +1,5 @@
 import { LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import Icon from './Icon';
 import Button from './Button';
 
 interface EmptyStateProps {
@@ -10,35 +9,78 @@ interface EmptyStateProps {
   action?: {
     label: string;
     onClick: () => void;
+    icon?: LucideIcon;
   };
+  actions?: Array<{
+    label: string;
+    onClick: () => void;
+    icon?: LucideIcon;
+    variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
+  }>;
   className?: string;
 }
 
 export default function EmptyState({
-  icon,
+  icon: IconComponent,
   title,
   description,
   action,
+  actions,
   className,
 }: EmptyStateProps) {
+  // Use actions array if provided, otherwise fall back to single action
+  const displayActions = actions || (action ? [action] : []);
+
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center py-12 px-4 text-center',
+        'flex flex-col items-center justify-center',
+        'py-16 px-6',
+        'text-center',
+        'animate-fadeInUp',
         className
       )}
     >
-      <div className="mb-4 text-dark-textMuted">
-        <Icon icon={icon} size="xl" />
+      {/* Icon */}
+      <div className="relative mb-6">
+        {/* Icon container */}
+        <div className="relative p-5 bg-gray-100 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 shadow-md">
+          <IconComponent className="w-10 h-10 text-gray-400 dark:text-gray-500" strokeWidth={1.5} />
+        </div>
       </div>
-      <h3 className="text-lg font-semibold text-dark-text mb-2">{title}</h3>
+      
+      {/* Title */}
+      <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-3 tracking-tight">
+        {title}
+      </h3>
+      
+      {/* Description */}
       {description && (
-        <p className="text-sm text-dark-textMuted max-w-md mb-6">{description}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400 max-w-sm mb-8 leading-relaxed">
+          {description}
+        </p>
       )}
-      {action && (
-        <Button onClick={action.onClick} variant="primary">
-          {action.label}
-        </Button>
+      
+      {/* Action buttons */}
+      {displayActions.length > 0 && (
+        <div className={cn(
+          'flex flex-col sm:flex-row gap-3',
+          displayActions.length > 1 ? 'w-full sm:w-auto' : ''
+        )}>
+          {displayActions.map((act, index) => (
+            <Button 
+              key={index}
+              onClick={act.onClick} 
+              variant={act.variant || (index === 0 ? 'primary' : 'secondary')}
+              icon={act.icon}
+              glow={index === 0}
+              size="lg"
+              className={displayActions.length > 1 ? 'w-full sm:w-auto' : ''}
+            >
+              {act.label}
+            </Button>
+          ))}
+        </div>
       )}
     </div>
   );

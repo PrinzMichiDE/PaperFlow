@@ -1,79 +1,103 @@
-import { ButtonHTMLAttributes, ReactNode } from 'react';
+import { ButtonHTMLAttributes, ReactNode, forwardRef } from 'react';
+import { Button as FluentButton, ButtonProps as FluentButtonProps } from '@fluentui/react-components';
 import { LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import Icon from './Icon';
 import Spinner from './Spinner';
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'success' | 'danger' | 'ghost';
+interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'size'> {
+  variant?: 'primary' | 'secondary' | 'success' | 'danger' | 'ghost' | 'outline';
   size?: 'sm' | 'md' | 'lg';
   icon?: LucideIcon;
   iconPosition?: 'left' | 'right';
   fullWidth?: boolean;
   loading?: boolean;
+  glow?: boolean;
+  /** Screen reader label for icon-only buttons */
+  ariaLabel?: string;
   children: ReactNode;
 }
 
-const variantStyles = {
-  primary: 'bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800 focus:ring-primary-500',
-  secondary: 'bg-dark-surface text-dark-text hover:bg-dark-surfaceHover active:bg-dark-border focus:ring-dark-borderLight',
-  success: 'bg-success-600 text-white hover:bg-success-700 active:bg-success-800 focus:ring-success-500',
-  danger: 'bg-error-600 text-white hover:bg-error-700 active:bg-error-800 focus:ring-error-500',
-  ghost: 'bg-transparent text-dark-text hover:bg-dark-surface active:bg-dark-surfaceHover focus:ring-dark-borderLight',
+const variantMap: Record<string, FluentButtonProps['appearance']> = {
+  primary: 'primary',
+  secondary: 'secondary',
+  success: 'primary', // Fluent doesn't have success, use primary with custom styling
+  danger: 'primary', // Fluent doesn't have danger, use primary with custom styling
+  ghost: 'subtle',
+  outline: 'outline',
 };
 
-const sizeStyles = {
-  sm: 'px-3 py-1.5 text-sm',
-  md: 'px-4 py-2 text-base',
-  lg: 'px-6 py-3 text-lg',
+const sizeMap: Record<string, FluentButtonProps['size']> = {
+  sm: 'small',
+  md: 'medium',
+  lg: 'large',
 };
 
-export default function Button({
-  variant = 'primary',
-  size = 'md',
-  icon: IconComponent,
-  iconPosition = 'left',
-  fullWidth = false,
-  loading = false,
-  disabled,
-  className,
-  children,
-  ...props
-}: ButtonProps) {
+const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  {
+    variant = 'primary',
+    size = 'md',
+    icon: IconComponent,
+    iconPosition = 'left',
+    fullWidth = false,
+    loading = false,
+    glow = false,
+    ariaLabel,
+    disabled,
+    className,
+    children,
+    ...props
+  },
+  ref
+) {
   const isDisabled = disabled || loading;
+  const fluentAppearance = variantMap[variant] || 'primary';
+  const fluentSize = sizeMap[size] || 'medium';
+
+  // Custom styling for success/danger variants
+  const customVariantStyles = {
+    success: variant === 'success' ? 'bg-success-600 hover:bg-success-500 active:bg-success-700' : '',
+    danger: variant === 'danger' ? 'bg-error-600 hover:bg-error-500 active:bg-error-700' : '',
+  };
 
   return (
-    <button
+    <FluentButton
+      ref={ref}
+      appearance={fluentAppearance}
+      size={fluentSize}
+      disabled={isDisabled}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-md font-medium',
-        'transition-all duration-200',
-        'focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-dark-bg',
-        'disabled:opacity-50 disabled:cursor-not-allowed',
-        variantStyles[variant],
-        sizeStyles[size],
         fullWidth && 'w-full',
+        glow && 'shadow-lg',
+        customVariantStyles.success,
+        customVariantStyles.danger,
         className
       )}
-      disabled={isDisabled}
       aria-busy={loading}
+      aria-disabled={isDisabled}
+      aria-label={ariaLabel}
+      data-fluent-component="true"
       {...props}
     >
       {loading ? (
         <>
-          <Spinner size="sm" />
+          <Spinner size="sm" aria-hidden="true" />
           <span>{children}</span>
+          <span className="sr-only">Wird geladen...</span>
         </>
       ) : (
         <>
           {IconComponent && iconPosition === 'left' && (
-            <Icon icon={IconComponent} size={size === 'sm' ? 'sm' : 'md'} />
+            <Icon icon={IconComponent} size={size === 'sm' ? 'sm' : 'md'} aria-hidden="true" />
           )}
           <span>{children}</span>
           {IconComponent && iconPosition === 'right' && (
-            <Icon icon={IconComponent} size={size === 'sm' ? 'sm' : 'md'} />
+            <Icon icon={IconComponent} size={size === 'sm' ? 'sm' : 'md'} aria-hidden="true" />
           )}
         </>
       )}
-    </button>
+    </FluentButton>
   );
-}
+});
+
+export default Button;

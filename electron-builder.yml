@@ -21,8 +21,9 @@ files:
   - dist-electron/**/*
   - package.json
   - prisma/schema.prisma
-  - "!**/node_modules/@prisma/client/**/*"
-  - "!**/node_modules/.prisma/**/*"
+  # Include Prisma Client and generated client (needed for database access)
+  - node_modules/@prisma/client/**/*
+  - node_modules/.prisma/**/*
   - "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}"
   - "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}"
   - "!**/node_modules/*.d.ts"
@@ -36,12 +37,22 @@ files:
   - "!**/{npm-debug.log,yarn.lock,.yarn-integrity,.yarn-metadata.json}"
 
 asarUnpack:
+  # Prisma Client and generated client with query engines
   - "node_modules/@prisma/client/**/*"
   - "node_modules/.prisma/**/*"
+  - "node_modules/.prisma/client/**/*.node"
+  - "node_modules/.prisma/client/**/*.dll.node"
+  - "node_modules/.prisma/client/**/*.dylib.node"
+  - "node_modules/.prisma/client/**/*.so.node"
 
 extraResources:
   - from: prisma/schema.prisma
     to: prisma/schema.prisma
+  # Copy Prisma query engines explicitly for Windows
+  - from: node_modules/.prisma/client/query_engine-windows.dll.node
+    to: prisma/query_engine-windows.dll.node
+    filter:
+      - "**/*"
 
 win:
   target:

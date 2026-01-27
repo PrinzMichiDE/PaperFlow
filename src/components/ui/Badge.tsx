@@ -1,44 +1,56 @@
 import { HTMLAttributes, ReactNode } from 'react';
+import { Badge as FluentBadge } from '@fluentui/react-components';
 import { cn } from '../../lib/utils';
 
 interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
-  variant?: 'default' | 'success' | 'warning' | 'error' | 'info';
+  variant?: 'default' | 'secondary' | 'success' | 'warning' | 'error' | 'info' | 'gradient';
   size?: 'sm' | 'md' | 'lg';
+  dot?: boolean;
   children: ReactNode;
 }
 
-const variantStyles = {
-  default: 'bg-dark-surface text-dark-text border-dark-border',
-  success: 'bg-success-900/30 text-success-400 border-success-500/50',
-  warning: 'bg-warning-900/30 text-warning-400 border-warning-500/50',
-  error: 'bg-error-900/30 text-error-400 border-error-500/50',
-  info: 'bg-primary-900/30 text-primary-400 border-primary-500/50',
+const variantMap: Record<string, 'filled' | 'outlined' | 'tint' | 'ghost'> = {
+  default: 'filled',
+  secondary: 'outlined',
+  success: 'filled',
+  warning: 'filled',
+  error: 'filled',
+  info: 'filled',
+  gradient: 'filled',
 };
 
-const sizeStyles = {
-  sm: 'px-2 py-0.5 text-xs',
-  md: 'px-2.5 py-1 text-sm',
-  lg: 'px-3 py-1.5 text-base',
+const colorMap: Record<string, 'brand' | 'danger' | 'important' | 'informative' | 'severe' | 'subtle' | 'success' | 'warning'> = {
+  default: 'subtle',
+  secondary: 'subtle',
+  success: 'success',
+  warning: 'warning',
+  error: 'danger',
+  info: 'brand',
+  gradient: 'brand',
 };
 
 export default function Badge({
   variant = 'default',
   size = 'md',
+  dot = false,
   className,
   children,
   ...props
 }: BadgeProps) {
+  const fluentAppearance = variantMap[variant] || 'filled';
+  const fluentColor = colorMap[variant] || 'subtle';
+
   return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-md border font-medium',
-        variantStyles[variant],
-        sizeStyles[size],
-        className
-      )}
+    <FluentBadge
+      appearance={fluentAppearance}
+      color={fluentColor}
+      size={size === 'sm' ? 'tiny' : size === 'lg' ? 'large' : 'medium'}
+      className={cn(dot && 'flex items-center gap-1', className)}
+      data-fluent-component="true"
       {...props}
     >
+      {dot && <span className="w-1.5 h-1.5 rounded-full bg-current" />}
       {children}
-    </span>
+    </FluentBadge>
   );
 }

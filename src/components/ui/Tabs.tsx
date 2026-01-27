@@ -1,4 +1,5 @@
-import { HTMLAttributes, ReactNode, createContext, useContext, useState } from 'react';
+import React, { HTMLAttributes, ReactNode, useState, Children, isValidElement, createContext, useContext, useMemo } from 'react';
+import { TabList, Tab, TabValue, SelectTabEvent, SelectTabData } from '@fluentui/react-components';
 import { cn } from '../../lib/utils';
 
 interface TabsContextValue {
@@ -15,17 +16,64 @@ interface TabsProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 export function Tabs({ defaultValue, onValueChange, className, children, ...props }: TabsProps) {
-  const [activeTab, setActiveTab] = useState(defaultValue);
+  const [selectedValue, setSelectedValue] = useState<TabValue>(defaultValue);
 
-  const handleTabChange = (value: string) => {
-    setActiveTab(value);
-    onValueChange?.(value);
+  const handleTabSelect = (event: SelectTabEvent, data: SelectTabData) => {
+    setSelectedValue(data.value);
+    onValueChange?.(data.value as string);
   };
 
+  const contextValue: TabsContextValue = {
+    activeTab: selectedValue as string,
+    setActiveTab: (value: string) => {
+      setSelectedValue(value);
+      onValueChange?.(value);
+    },
+  };
+
+  // Extract tab triggers and panels from children
+  const tabTriggers: Array<{ value: string; icon?: ReactNode; children: ReactNode }> = [];
+  const tabPanels: Array<{ value: string; children: ReactNode }> = [];
+
+  Children.forEach(children, (child) => {
+    if (isValidElement(child)) {
+      if (child.type === TabsList) {
+        Children.forEach(child.props.children, (tabTrigger) => {
+          if (isValidElement(tabTrigger) && tabTrigger.type === TabsTrigger) {
+            tabTriggers.push({
+              value: tabTrigger.props.value,
+              icon: tabTrigger.props.icon,
+              children: tabTrigger.props.children,
+            });
+          }
+        });
+      } else if (child.type === TabsContent) {
+        tabPanels.push({
+          value: child.props.value,
+          children: child.props.children,
+        });
+      }
+    }
+  });
+
   return (
-    <TabsContext.Provider value={{ activeTab, setActiveTab: handleTabChange }}>
+    <TabsContext.Provider value={contextValue}>
       <div className={cn('w-full', className)} {...props}>
-        {children}
+        <TabList selectedValue={selectedValue} onTabSelect={handleTabSelect} data-fluent-component="true">
+          {tabTriggers.map((trigger) => (
+            <Tab key={trigger.value} value={trigger.value}>
+              {trigger.icon}
+              {trigger.children}
+            </Tab>
+          ))}
+        </TabList>
+        {tabPanels.map((panel) => {
+          return panel.value === selectedValue ? (
+            <div key={panel.value} className="mt-6 animate-fadeInUp">
+              {panel.children}
+            </div>
+          ) : null;
+        })}
       </div>
     </TabsContext.Provider>
   );
@@ -36,53 +84,20 @@ interface TabsListProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 export function TabsList({ className, children, ...props }: TabsListProps) {
-  return (
-    <div
-      className={cn(
-        'inline-flex items-center gap-1 border-b border-dark-border',
-        className
-      )}
-      role="tablist"
-      {...props}
-    >
-      {children}
-    </div>
-  );
+  // This is now handled by TabList in Tabs component
+  return <>{children}</>;
 }
 
 interface TabsTriggerProps extends HTMLAttributes<HTMLButtonElement> {
   value: string;
+  icon?: ReactNode;
   children: ReactNode;
 }
 
-export function TabsTrigger({ value, className, children, ...props }: TabsTriggerProps) {
-  const context = useContext(TabsContext);
-  if (!context) {
-    throw new Error('TabsTrigger must be used within Tabs');
-  }
-
-  const { activeTab, setActiveTab } = context;
-  const isActive = activeTab === value;
-
-  return (
-    <button
-      className={cn(
-        'px-4 py-2 font-medium text-sm transition-all duration-200',
-        'focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 focus:ring-offset-dark-bg rounded-t-md',
-        isActive
-          ? 'text-primary-400 border-b-2 border-primary-400'
-          : 'text-dark-textMuted hover:text-dark-text',
-        className
-      )}
-      role="tab"
-      aria-selected={isActive}
-      aria-controls={`tabpanel-${value}`}
-      onClick={() => setActiveTab(value)}
-      {...props}
-    >
-      {children}
-    </button>
-  );
+export function TabsTrigger({ value, icon, className, children, ...props }: TabsTriggerProps) {
+  // Store props for parent Tabs component to extract
+  // This component doesn't render itself, but provides data to Tabs
+  return null;
 }
 
 interface TabsContentProps extends HTMLAttributes<HTMLDivElement> {
@@ -104,13 +119,7 @@ export function TabsContent({ value, className, children, ...props }: TabsConten
   }
 
   return (
-    <div
-      id={`tabpanel-${value}`}
-      role="tabpanel"
-      aria-labelledby={`tab-${value}`}
-      className={cn('mt-4', className)}
-      {...props}
-    >
+    <div className={cn('mt-6 animate-fadeInUp', className)} {...props}>
       {children}
     </div>
   );
