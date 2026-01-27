@@ -12,6 +12,10 @@ directories:
   output: release
   buildResources: build
 
+# Skip native module rebuilding - use prebuilt binaries
+npmRebuild: false
+buildDependenciesFromSource: false
+
 files:
   - dist/**/*
   - dist-electron/**/*

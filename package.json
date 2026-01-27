@@ -62,9 +62,7 @@
     "wait-on": "^9.0.3"
   },
   "overrides": {
-    "@electron/rebuild": "^4.0.2",
-    "tar": "^7.5.6",
-    "semver": "^5.7.2",
-    "lodash": "^4.17.23"
+    "semver": "^7.6.3",
+    "lodash": "^4.17.21"
   }
 }
