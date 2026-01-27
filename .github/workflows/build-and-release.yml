@@ -3,8 +3,8 @@ name: Build and Release
 on:
   push:
     tags:
-      - 'v*'  # Trigger on version tags (e.g., v1.0.0)
-  workflow_dispatch:  # Allow manual trigger
+      - 'v*'
+  workflow_dispatch:
     inputs:
       version:
         description: 'Version to release (e.g., 1.0.0)'
@@ -15,7 +15,7 @@ jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: false  # Continue other builds even if one fails
+      fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
         include:
@@ -26,96 +26,70 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4 # v6 existiert noch nicht (v4 ist aktuell)
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
-        run: |
-          npm ci || npm install
-        continue-on-error: false
-        timeout-minutes: 15
+        run: npm ci
         env:
           npm_config_build_from_source: false
-          ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
-          ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
 
       - name: Generate Prisma Client
         run: npm run prisma:generate
-        continue-on-error: false
 
       - name: Build application
         run: npm run build
-        timeout-minutes: 15
-
-      - name: Build Electron app (Windows)
-        if: matrix.platform == 'win'
-        run: npm run build:electron
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build Electron app (macOS)
-        if: matrix.platform == 'mac'
-        run: npm run build:electron
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build distributable (Windows)
         if: matrix.platform == 'win'
         run: npm run dist:win -- --publish never
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          npm_config_build_from_source: false
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 0
-        timeout-minutes: 30
 
       - name: Build distributable (macOS)
         if: matrix.platform == 'mac'
         run: npm run dist:mac -- --publish never
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          npm_config_build_from_source: false
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 0
-        timeout-minutes: 30
 
       - name: Upload Windows artifacts
         if: matrix.platform == 'win'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: windows-build
           path: |
             release/*.exe
             release/*.msi
-            release/*.yml
-          retention-days: 30
-          if-no-files-found: warn
+            release/latest.yml
+          if-no-files-found: error
 
       - name: Upload macOS artifacts
         if: matrix.platform == 'mac'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v4
         with:
           name: macos-build
           path: |
             release/*.dmg
-            release/*.yml
-          retention-days: 30
-          if-no-files-found: warn
+            release/latest-mac.yml
+          if-no-files-found: error
 
   release:
     needs: build
     runs-on: ubuntu-latest
+    # WICHTIG: Erlaubt dem GITHUB_TOKEN das Schreiben von Releases
+    permissions:
+      contents: write
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
+        uses: actions/checkout@v4
 
       - name: Determine version
         id: version
@@ -123,22 +97,22 @@ jobs:
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
             VERSION="${{ github.event.inputs.version }}"
           else
+            # Entfernt 'v' vom Tag für die Variable
             VERSION=${GITHUB_REF#refs/tags/v}
           fi
           echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "Version: $VERSION"
 
       - name: Download Windows artifacts
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v4
         with:
           name: windows-build
-          path: ./artifacts/windows
+          path: artifacts/windows
 
       - name: Download macOS artifacts
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v4
         with:
           name: macos-build
-          path: ./artifacts/macos
+          path: artifacts/macos
 
       - name: Create Release and Upload Assets
         uses: softprops/action-gh-release@v2
@@ -147,20 +121,12 @@ jobs:
           name: Release v${{ steps.version.outputs.version }}
           body: |
             ## Changes in v${{ steps.version.outputs.version }}
-            
-            See [CHANGELOG.md](../../CHANGELOG.md) for details.
-            
-            ### Downloads
-            - **Windows**: `PaperFlow-${{ steps.version.outputs.version }}-Setup-x64.exe` (NSIS Installer)
-            - **Windows**: `PaperFlow-${{ steps.version.outputs.version }}-x64.msi` (MSI Installer)
-            - **macOS**: `PaperFlow-${{ steps.version.outputs.version }}-x64.dmg` (Intel)
-            - **macOS**: `PaperFlow-${{ steps.version.outputs.version }}-arm64.dmg` (Apple Silicon)
+            See CHANGELOG.md for details.
           files: |
-            artifacts/windows/PaperFlow-${{ steps.version.outputs.version }}-Setup-x64.exe
-            artifacts/windows/PaperFlow-${{ steps.version.outputs.version }}-x64.msi
+            artifacts/windows/*.exe
+            artifacts/windows/*.msi
             artifacts/windows/latest.yml
-            artifacts/macos/PaperFlow-${{ steps.version.outputs.version }}-x64.dmg
-            artifacts/macos/PaperFlow-${{ steps.version.outputs.version }}-arm64.dmg
+            artifacts/macos/*.dmg
             artifacts/macos/latest-mac.yml
           draft: false
           prerelease: false
