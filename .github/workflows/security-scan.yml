@@ -148,7 +148,7 @@ jobs:
 
       - name: Download audit results
         if: always()
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: npm-audit-results
           path: ./audit-results
